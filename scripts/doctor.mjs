@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Checks an install without writing: each stub must point at a pstack home that has its skill, carry the installed version,
 // and hold what the installer would write now from the pstack home it names.
-import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { agentRoots, pstackHome, stubFiles } from '../skill-placement.mjs'
+import { agentRoots, pstackHome, stubFiles, stubMarker } from '../skill-placement.mjs'
 
 const USAGE = 'Usage: node scripts/doctor.mjs --home <dir>'
 const MARKER = '.pstack-orca.json'
@@ -27,12 +27,10 @@ const isFolder = (path) => attempt(() => statSync(path).isDirectory()) === true
 // Why: a VERSION saved with CRLF is still the same version.
 const clean = (version) => (typeof version === 'string' ? version.replace(/\r\n/g, '\n').trim() : '')
 
-// Why lstat: same test as the installer, so a link the user made is never counted as a stub.
+// Why the installer's own test: a link the user made, or a stub they copied under another name, is never counted as a stub.
 function stubs(root) {
   if (!isFolder(root)) return []
-  return readdirSync(root).filter(
-    (name) => attempt(() => lstatSync(join(root, name)).isDirectory() && lstatSync(join(root, name, MARKER)).isFile()) === true
-  )
+  return readdirSync(root).filter((name) => stubMarker(join(root, name)))
 }
 
 // The pstack home a stub names: the path the installer was given, which may not be spelled like --home.

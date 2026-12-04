@@ -1,7 +1,7 @@
 // Places pstack on this machine: one full copy in the pstack home, and one stub per skill in each agent's skills folder.
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const TREE = join(dirname(fileURLToPath(import.meta.url)), 'tree')
@@ -51,12 +51,28 @@ function isFolder(path) {
   }
 }
 
-function isOurs(dir) {
-  return entryKind(dir) === 'dir' && entryKind(join(dir, MARKER)) === 'file'
+// The one ownership test: the marker of a folder that is the installer's, or null for an entry that is the user's.
+// The folder is the installer's when it is a real directory, not a link, whose marker parses and names that folder's skill.
+// Why without case: where the file system ignores case, a folder reads back with the spelling it was first given,
+// and the marker holds the tree's spelling.
+// Why a marker with no `skill` still counts: installs before the marker recorded the name wrote the version alone, and
+// any folder holding the marker was a stub. Those stubs must stay updatable and removable; the next install names each one.
+// Why exported: the doctor counts as a stub exactly what install and uninstall would touch.
+export function stubMarker(dir) {
+  if (entryKind(dir) !== 'dir' || entryKind(join(dir, MARKER)) !== 'file') return null
+  let marker
+  try {
+    marker = JSON.parse(readFileSync(join(dir, MARKER), 'utf8'))
+  } catch {
+    return null
+  }
+  if (marker === null || typeof marker !== 'object') return null
+  if (marker.skill === undefined) return marker
+  return typeof marker.skill === 'string' && marker.skill.toLowerCase() === basename(dir).toLowerCase() ? marker : null
 }
 
 function hasStubs(root, counts = () => true) {
-  return isFolder(root) && readdirSync(root).some((name) => counts(name) && isOurs(join(root, name)))
+  return isFolder(root) && readdirSync(root).some((name) => counts(name) && stubMarker(join(root, name)))
 }
 
 function removeIfEmpty(dir) {
@@ -125,8 +141,9 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
   // written look like a stub of a dropped skill.
   const shipped = new Set(skills.map((name) => name.toLowerCase()))
   const current = (name) => shipped.has(name.toLowerCase())
-  // Why read before the copy is replaced: only a name the previous copy had was ever a pstack skill. A marked
-  // folder under another name is a stub the user copied, marker and all, and is theirs.
+  // Why read before the copy is replaced: a marker with no `skill` cannot say which skill its folder was a stub of, so
+  // for those alone a dropped skill is still a name the previous copy had. Under another name, such a folder is a
+  // stub the user copied before markers recorded the name, and is theirs.
   const previous = isFolder(join(target, 'skills')) ? readdirSync(join(target, 'skills')) : []
   if (!dryRun) {
     mkdirSync(target, { recursive: true })
@@ -138,8 +155,11 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
   }
   const agents = []
   for (const { agent, agentHome, skills: root, ...shape } of agentRoots(home)) {
-    // A stub of a skill the previous copy had and the tree no longer has.
-    const dropped = (isFolder(root) ? readdirSync(root) : []).filter((name) => previous.includes(name) && !current(name) && isOurs(join(root, name)))
+    // A stub of a skill the tree no longer has. Why no other condition for a named marker: a removal that failed is retried here.
+    const dropped = (isFolder(root) ? readdirSync(root) : []).filter((name) => {
+      const marker = stubMarker(join(root, name))
+      return marker && !current(name) && (marker.skill !== undefined || previous.includes(name))
+    })
     // Why: every agent reads the copy replaced above, so one that has stubs is rewritten even when `only` leaves it out.
     // Why current skills alone count: an agent left with nothing but stubs of dropped skills is cleaned, not given pstack.
     const place = !only || only.includes(agent) || hasStubs(root, current)
@@ -158,8 +178,8 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
     for (const skill of place ? skills : []) {
       const dir = join(root, skill)
       const kind = entryKind(dir)
-      // Why: anything already there without our marker is the user's own; never overwrite it.
-      if (kind !== 'none' && !isOurs(dir)) {
+      // Why: anything already there that is not our stub of this skill is the user's own; never overwrite it.
+      if (kind !== 'none' && !stubMarker(dir)) {
         skipped.push(skill)
         continue
       }
@@ -177,7 +197,7 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
           writeFileSync(path, text)
         }
       }
-      writeFileSync(join(dir, MARKER), `${JSON.stringify({ version })}\n`)
+      writeFileSync(join(dir, MARKER), `${JSON.stringify({ version, skill })}\n`)
     }
     // Why removed: the copy no longer has these skills, so a stub left for one sends the agent to a file that is gone.
     const orphans = dropped.map((skill) => {
@@ -202,7 +222,7 @@ export function uninstall({ home = homedir(), tree = TREE, dryRun = false, only 
     let removed = 0
     for (const name of isFolder(root) ? readdirSync(root) : []) {
       const dir = join(root, name)
-      if (!isOurs(dir)) continue
+      if (!stubMarker(dir)) continue
       removed += 1
       if (dryRun) continue
       removeStub(dir)
@@ -234,7 +254,7 @@ export function status({ home = homedir(), only } = {}) {
     agents: chosenRoots(home, only).map(({ agent, skills: root }) => ({
       agent,
       root,
-      placed: (isFolder(root) ? readdirSync(root) : []).filter((name) => isOurs(join(root, name))).length
+      placed: (isFolder(root) ? readdirSync(root) : []).filter((name) => stubMarker(join(root, name))).length
     }))
   }
 }

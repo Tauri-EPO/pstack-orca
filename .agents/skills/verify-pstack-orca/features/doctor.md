@@ -5,7 +5,7 @@ A read-only check of an install: are the stubs there, do they point at a pstack 
 ## Sub-features
 
 - One line per agent: `<agent>: N stubs, B broken, S stale, O outdated`.
-- Broken: the stub points at a pstack home or skill file that does not exist, or its marker is unreadable. The stub of a dropped skill reads `<pstack home> does not have this skill`. Install removes such a stub when it replaces the copy that had the skill, so one the doctor finds was left behind then: see the gotchas in [install.md](install.md).
+- Broken: the stub points at a pstack home or skill file that does not exist. The stub of a dropped skill reads `<pstack home> does not have this skill`. Install removes such a stub, and tries again one it could not remove, so the next install clears it. The exception is a stub whose marker has no `skill`: see the gotchas in [install.md](install.md).
 - Stale: the version in the stub's marker differs from `<home>/.pstack-orca/VERSION`.
 - Outdated: the stub's `SKILL.md` differs from what the installer would write from the installed copy, or `agents/openai.yaml` is missing where the installer writes one or present where it does not. The doctor builds the expected files with `stubFiles`, the function install uses. A stub already reported as broken is not also counted here.
 - Exit 0 when nothing is broken, stale or outdated, 1 when something is, 2 on wrong arguments.
@@ -30,5 +30,5 @@ For outdated, start from a fresh install, change any line of one Claude stub's `
 ## Gotchas
 
 - `--home` is required. There is no default, so it never checks the real home by accident.
-- A folder without the marker is the user's own and is not counted at all.
+- Only a folder the installer owns is counted, by the test install and uninstall use (`stubMarker`). A folder without the marker, a link, a folder whose marker does not parse, and a stub copied under another name, whose marker names the folder it came from, are the user's own and are not counted at all.
 - Outdated reads each skill from the pstack home the stub itself names, not from `tree/` of the checkout and not from the spelling of `--home`. A checkout ahead of or behind the installed copy does not change the result, and neither does a `--home` that reaches the folder through a link or, on Windows, with another letter case for the drive.

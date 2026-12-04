@@ -20,7 +20,7 @@ orca plugin install Tauri-EPO/pstack-orca
 
 Orca asks you to approve it, because the plugin runs code. Then run **pstack: Install or update skills for my agents** from the command palette.
 
-That copies pstack to `~/.pstack-orca` and writes one small stub per skill into each agent's skills folder. It only touches agents whose home folder exists and never overwrites a skill folder or link it did not create. Run again after an update, it also removes its own stub for a skill pstack no longer ships. **pstack: Remove skills from my agents** removes only the files it wrote and keeps `~/.pstack-orca/pstack-models.md`, your model choices.
+That copies pstack to `~/.pstack-orca` and writes one small stub per skill into each agent's skills folder. It only touches agents whose home folder exists and never overwrites a skill folder or link it did not create. Each stub records which skill it is for, so a stub you copy under another name is yours, and install, remove and the doctor leave it alone. Run again after an update, it also removes its own stub for a skill pstack no longer ships, and tries again one it could not remove the last time. **pstack: Remove skills from my agents** removes only the files it wrote and keeps `~/.pstack-orca/pstack-models.md`, your model choices.
 
 Then, in any agent, run `setup-pstack` once and use `poteto-mode` for work that needs rigor. `setup-pstack` starts by naming each agent that has no stubs, or stubs from another version, and the command that installs them.
 
