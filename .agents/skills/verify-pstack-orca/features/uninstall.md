@@ -36,4 +36,4 @@ For a copied stub, run `cp -r <home>/.claude/skills/tdd <home>/.claude/skills/td
 
 - An empty diff needs the `before` snapshot taken before install, on a home made by `new`.
 - Uninstall also removes stubs of an agent whose home folder was deleted after install. That is intended: the stubs are still the installer's.
-- A folder whose marker has no `skill`, written before the marker recorded it, is removed under any name, a copy the user made back then included. See the gotchas in [install.md](install.md).
+- A folder whose marker has no `skill`, written before the marker recorded it, is removed only under the name of a skill `<home>/.pstack-orca/skills` has. A copy the user made back then under another name stays. So do those stubs when `<home>/.pstack-orca` was deleted by hand: install first, then uninstall. See the gotchas in [install.md](install.md).
