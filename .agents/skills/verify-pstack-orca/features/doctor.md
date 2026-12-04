@@ -7,7 +7,7 @@ A read-only check of an install: are the stubs there, do they point at a pstack 
 - One line per agent: `<agent>: N stubs, B broken, S stale, O outdated`.
 - Broken: the stub points at a pstack home or skill file that does not exist, or its marker is unreadable.
 - Stale: the version in the stub's marker differs from `<home>/.pstack-orca/VERSION`.
-- Outdated: the stub's `SKILL.md` differs from what the installer would write from the installed copy, or `agents/openai.yaml` is missing where the installer writes one or present where it does not. The doctor builds the expected files with `stubFiles`, the function install uses.
+- Outdated: the stub's `SKILL.md` differs from what the installer would write from the installed copy, or `agents/openai.yaml` is missing where the installer writes one or present where it does not. The doctor builds the expected files with `stubFiles`, the function install uses. A stub already reported as broken is not also counted here.
 - Exit 0 when nothing is broken, stale or outdated, 1 when something is, 2 on wrong arguments.
 
 ## How to get to it (user POV)
@@ -31,4 +31,4 @@ For outdated, start from a fresh install, change any line of one Claude stub's `
 
 - `--home` is required. There is no default, so it never checks the real home by accident.
 - A folder without the marker is the user's own and is not counted at all.
-- Outdated reads each skill from the installed copy, `<home>/.pstack-orca/skills`, not from `tree/` of the checkout. A checkout that is ahead of or behind the installed copy does not change the result.
+- Outdated reads each skill from the pstack home the stub itself names, not from `tree/` of the checkout and not from the spelling of `--home`. A checkout ahead of or behind the installed copy does not change the result, and neither does a `--home` that reaches the folder through a link or, on Windows, with another letter case for the drive.
