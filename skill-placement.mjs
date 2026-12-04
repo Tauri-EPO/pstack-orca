@@ -8,11 +8,14 @@ const TREE = join(dirname(fileURLToPath(import.meta.url)), 'tree')
 const MARKER = '.pstack-orca.json'
 const MODELS_FILE = 'pstack-models.md'
 const CODEX_POLICY = join('agents', 'openai.yaml')
+// Why: pstack keeps every skill but setup-pstack typed-only so its description stays out of every session
+// (cursor/plugins#506). In Claude Code these two also load from the user's words; tree/ keeps pstack's flag.
+const CLAUDE_LISTED = ['poteto-mode', 'interrogate']
 
 // Same global skill folders Orca's own skill installer uses for these agents.
 export function agentRoots(home = homedir()) {
   return [
-    { agent: 'claude', agentHome: join(home, '.claude'), skills: join(home, '.claude', 'skills') },
+    { agent: 'claude', agentHome: join(home, '.claude'), skills: join(home, '.claude', 'skills'), listed: CLAUDE_LISTED },
     { agent: 'codex', agentHome: join(home, '.codex'), skills: join(home, '.agents', 'skills'), codexPolicy: true },
     { agent: 'antigravity', agentHome: join(home, '.gemini'), skills: join(home, '.gemini', 'config', 'skills') },
     { agent: 'cursor', agentHome: join(home, '.cursor'), skills: join(home, '.cursor', 'skills') },
@@ -56,11 +59,12 @@ function removeIfEmpty(dir) {
   }
 }
 
-function stub(skill, source, target) {
-  const frontmatter = source.match(/^---\r?\n[\s\S]*?\r?\n---/)?.[0]
+function stub(skill, source, target, listed) {
+  let frontmatter = source.match(/^---\r?\n[\s\S]*?\r?\n---/)?.[0]?.replace(/\r\n/g, '\n')
   if (!frontmatter) throw new Error(`skills/${skill}/SKILL.md has no frontmatter`)
+  if (listed) frontmatter = frontmatter.replace(/^disable-model-invocation:.*\n/m, '')
   const root = forward(target)
-  return `${frontmatter.replace(/\r\n/g, '\n')}
+  return `${frontmatter}
 
 # ${skill}
 
@@ -85,7 +89,7 @@ export function install({ home = homedir(), tree = TREE, dryRun = false } = {}) 
     }
   }
   const agents = []
-  for (const { agent, agentHome, skills: root, codexPolicy } of agentRoots(home)) {
+  for (const { agent, agentHome, skills: root, codexPolicy, listed = [] } of agentRoots(home)) {
     if (!isFolder(agentHome)) {
       agents.push({ agent, root, status: 'not-installed', placed: 0, skipped: [] })
       continue
@@ -107,7 +111,7 @@ export function install({ home = homedir(), tree = TREE, dryRun = false } = {}) 
       if (dryRun) continue
       mkdirSync(dir, { recursive: true })
       const source = readFileSync(join(tree, 'skills', skill, 'SKILL.md'), 'utf8')
-      writeFileSync(join(dir, 'SKILL.md'), stub(skill, source, target))
+      writeFileSync(join(dir, 'SKILL.md'), stub(skill, source, target, listed.includes(skill)))
       writeFileSync(join(dir, MARKER), `${JSON.stringify({ version })}\n`)
       // Why: Codex ignores `disable-model-invocation`; its own policy file keeps a manual skill manual.
       if (codexPolicy && /^disable-model-invocation:\s*true\s*$/m.test(source)) {
