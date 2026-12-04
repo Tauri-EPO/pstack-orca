@@ -10,7 +10,7 @@ Copies `tree/` to `<home>/.pstack-orca` and writes one stub folder per skill int
 - Each stub names the pstack home by absolute path, with forward slashes.
 - Reinstalling replaces the copy and the stubs, and leaves `<home>/.pstack-orca/pstack-models.md` byte for byte as it was.
 - The summary splits each agent's count into stubs it had no folder for and stubs it rewrote: `64 skills (64 new)`, `64 skills (64 updated)` or `64 skills (1 new, 63 updated)`.
-- `--agent <name>`, once per agent, limits the stubs to those agents. The copy in the pstack home is still replaced. A name that is not one of the five fails before anything is written.
+- `--agent <name>`, once per agent, limits which agents get stubs for the first time. Every agent that already has a stub is updated too, because all agents read the one copy that install replaces; its summary line ends with `updated because it already had stubs`. An agent left out that has no stub gets none and has no summary line. A name that is not one of the five fails before anything is written.
 - `--dry-run` reports the same counts and writes nothing.
 
 ## How to get to it (user POV)
@@ -29,7 +29,7 @@ Proof of a working install: the summary says `claude: 64 skills (64 new)` and `c
 
 For the reinstall claim, write any text to `<home>/.pstack-orca/pstack-models.md`, install again, and compare that file's line in the two snapshots. The second summary says `(64 updated)`.
 
-For `--agent`, install in full, snapshot, run `install --agent claude` and snapshot again: no line outside `.claude/skills` differs. Then `install --agent foo`: expect exit 1 and an unchanged snapshot.
+For `--agent`, on a fresh home run `install --agent claude`, snapshot, run it again and snapshot again: `.agents/skills` has no stub and no line outside `.claude/skills` and `.pstack-orca` differs. On a home where Claude Code and Codex both have stubs, change the first line of `tree/VERSION` in a temporary copy of the repository and run that copy's `install --agent claude`: the summary has a line for both agents and the doctor exits 0. Then `install --agent foo`: expect exit 1 and an unchanged snapshot.
 
 ## Gotchas
 

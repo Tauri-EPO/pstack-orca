@@ -11,7 +11,7 @@ Run from the repository root.
 | Task | Command |
 | --- | --- |
 | Make a scratch home | `node .agents/skills/verify-pstack-orca/scripts/home.mjs new [agent...]` (prints its path; `remove <home>` deletes it) |
-| Install, uninstall or show status | `node scripts/place.mjs <install\|uninstall\|status> --home <scratch home> [--dry-run] [--json] [--agent <name>]...` (`--agent` limits it to those agents) |
+| Install, uninstall or show status | `node scripts/place.mjs <install\|uninstall\|status> --home <scratch home> [--dry-run] [--json] [--agent <name>]...` (`--agent`: install gives first stubs to those agents alone and still updates every agent that has stubs; uninstall and status handle those alone) |
 | Check an install, read-only | `node scripts/doctor.mjs --home <home>` (exit 1: a broken, stale or outdated stub, exit 2: bad arguments) |
 | Check `tree/` against its sources | `node scripts/build-tree.mjs <cursor/plugins checkout> <mattpocock/skills checkout> --check` |
 | Rebuild `tree/` | The same command without `--check` |
@@ -43,7 +43,7 @@ The repository has three parts: a generator, an installer, and the adapter that 
 - `main.mjs` is the Orca plugin. It registers each action as the command `pstack.<name>` and as a panel handler. The command ids must match `contributes.commands` in `orca-plugin.json`.
 - `scripts/place.mjs` is the CLI.
 
-`scripts/doctor.mjs` reuses `agentRoots`, `pstackHome` and `stubFiles` and only reads. A stub is outdated when it differs from what `stubFiles` builds from the installed copy in `<home>/.pstack-orca`.
+`scripts/doctor.mjs` reuses `agentRoots`, `pstackHome` and `stubFiles` and only reads. A stub is outdated when it differs from what `stubFiles` builds from the pstack home that the stub itself names, so a `--home` spelled another way (a link, another drive-letter case) gives the same result.
 
 An install is one full copy of `tree/` in `<home>/.pstack-orca`, plus one stub folder per skill in the skills folder of each agent whose home folder exists. A stub is a `SKILL.md` with the source skill's frontmatter and the absolute path of the copy, beside a `.pstack-orca.json` marker that records `tree/VERSION`.
 
@@ -52,7 +52,8 @@ Invariants to keep when you change the installer:
 - **The marker is ownership.** A folder that holds the marker is the installer's. Every other entry, and every link whatever it points at, is the user's: never written, replaced or removed. Entry tests use `lstat` so that a link is never followed.
 - **`<home>/.pstack-orca/pstack-models.md` survives.** It holds the user's model choices, written by `setup-pstack`. Reinstall and uninstall work entry by entry over the names in `tree/` so that this file stays byte for byte.
 - **Frontmatter differs per agent, in the stub only.** `tree/` keeps pstack's `disable-model-invocation: true`. Claude Code's stubs for the skills in `CLAUDE_LISTED` drop that line. Codex ignores the flag, so its stub for a flagged skill gets `agents/openai.yaml` with `allow_implicit_invocation: false`.
-- **`doctor.mjs` parses what the installer writes.** It matches the stub sentence ``This is a stub. pstack is installed at `<path>`.`` and keeps its own copy of the marker file name. Change either in `skill-placement.mjs` and change `doctor.mjs` with it.
+- **`doctor.mjs` parses what the installer writes.** It matches the stub sentence ``This is a stub. pstack is installed at `<path>`.`` and keeps its own copy of the marker file name. Change either in `skill-placement.mjs` and change `doctor.mjs` with it. The `setup-pstack` step "Check the install" in `adapter/orca.md` repeats the skills folders of `agentRoots` and the marker file name, so a change to either also changes that step.
+- **Every agent reads the one copy.** Install replaces `<home>/.pstack-orca` on every run, so it rewrites the stubs of every agent that has any, whatever `--agent` names; `--agent` only limits who gets first stubs. Uninstall removes the copy only when no agent it leaves out still has a stub.
 
 ### Adapter
 

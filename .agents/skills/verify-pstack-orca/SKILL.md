@@ -44,7 +44,7 @@ node scripts/build-tree.mjs <cursor/plugins checkout> <mattpocock/skills checkou
 | Install, writing nothing | `node scripts/place.mjs install --home <home> --dry-run` |
 | Status | `node scripts/place.mjs status --home <home>` |
 | Uninstall | `node scripts/place.mjs uninstall --home <home>` |
-| Only some agents | add `--agent <name>` to any of the three, once per agent |
+| Only some agents | add `--agent <name>`, once per agent. Install: only those get their first stubs, and every agent that has stubs is still updated. Uninstall and status: only those are handled |
 | Machine-readable result | add `--json` to any of the three |
 | Put a skill of the user's own in the way | `node HOME_SH link <home> <agent> <skill>` (a junction), or create `<home>/<agent skills folder>/<skill>/SKILL.md` by hand |
 | Plugin command in a running Orca | `orca plugin dev request local.pstack-orca <install or status or uninstall> --data "{\"dryRun\":true}" --json` |
