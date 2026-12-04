@@ -82,7 +82,7 @@ function copySkills(target) {
 
 // The one ownership test: the marker of a folder that is the installer's, or null for an entry that is the user's.
 // The folder is the installer's when it is a real directory, not a link, whose marker names that folder's skill.
-// `installed` is the list of skills in the installed copy.
+// `installed` is the list of skills in the installed copy. Install adds the skills it is about to place.
 // Why exported: the doctor counts as a stub exactly what install and uninstall would touch.
 export function stubMarker(dir, installed = []) {
   const marker = entryKind(dir) === 'dir' ? readMarker(dir) : null
@@ -175,9 +175,11 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
   // written look like a stub of a dropped skill.
   const shipped = new Set(skills.map((name) => name.toLowerCase()))
   const current = (name) => shipped.has(name.toLowerCase())
-  // Why read before the copy is replaced: a marker with no `skill` is a stub only under a name this list has, and a
-  // dropped skill is in the copy being replaced, not in the new one.
-  const previous = copySkills(target)
+  // The names a marker with no `skill` can stand for here.
+  // Why read before the copy is replaced: a dropped skill is in the copy being replaced, not in the new one.
+  // Why the tree's skills too: with the pstack home deleted by hand there is no copy to read, and a folder at a path
+  // install writes to, holding such a marker, is a stub of that skill all the same.
+  const known = [...copySkills(target), ...skills]
   if (!dryRun) {
     mkdirSync(target, { recursive: true })
     // Why entry by entry: the user's model choices live beside these and must survive a copy that fails halfway.
@@ -189,10 +191,10 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
   const agents = []
   for (const { agent, agentHome, skills: root, ...shape } of agentRoots(home)) {
     // A stub of a skill the tree no longer has. Why no other condition: a removal that failed is retried here.
-    const dropped = (isFolder(root) ? readdirSync(root) : []).filter((name) => !current(name) && stubMarker(join(root, name), previous))
+    const dropped = (isFolder(root) ? readdirSync(root) : []).filter((name) => !current(name) && stubMarker(join(root, name), known))
     // Why: every agent reads the copy replaced above, so one that has stubs is rewritten even when `only` leaves it out.
     // Why current skills alone count: an agent left with nothing but stubs of dropped skills is cleaned, not given pstack.
-    const place = !only || only.includes(agent) || hasStubs(root, previous, current)
+    const place = !only || only.includes(agent) || hasStubs(root, known, current)
     if (!place && !dropped.length) continue
     if (!isFolder(agentHome)) {
       agents.push({ agent, root, status: 'not-installed', placed: 0, added: 0, skipped: [], orphans: [] })
@@ -209,7 +211,7 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
       const dir = join(root, skill)
       const kind = entryKind(dir)
       // Why: anything already there that is not our stub of this skill is the user's own; never overwrite it.
-      if (kind !== 'none' && !stubMarker(dir, previous)) {
+      if (kind !== 'none' && !stubMarker(dir, known)) {
         skipped.push(skill)
         continue
       }
