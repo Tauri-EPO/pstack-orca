@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 const TREE = join(dirname(fileURLToPath(import.meta.url)), 'tree')
 const MARKER = '.pstack-orca.json'
 const MODELS_FILE = 'pstack-models.md'
-const CODEX_POLICY = join('agents', 'openai.yaml')
+const CODEX_POLICY = 'agents/openai.yaml'
 // Why: pstack keeps every skill but setup-pstack typed-only so its description stays out of every session
 // (cursor/plugins#506). In Claude Code these two also load from the user's words; tree/ keeps pstack's flag.
 const CLAUDE_LISTED = ['poteto-mode', 'interrogate']
@@ -21,6 +21,10 @@ export function agentRoots(home = homedir()) {
     { agent: 'cursor', agentHome: join(home, '.cursor'), skills: join(home, '.cursor', 'skills') },
     { agent: 'grok', agentHome: join(home, '.grok'), skills: join(home, '.grok', 'skills') }
   ]
+}
+
+function chosenRoots(home, only) {
+  return agentRoots(home).filter(({ agent }) => !only || only.includes(agent))
 }
 
 export function pstackHome(home = homedir()) {
@@ -75,7 +79,20 @@ This is a stub. pstack is installed at \`${root}\`.
 `
 }
 
-export function install({ home = homedir(), tree = TREE, dryRun = false } = {}) {
+// Every file a stub folder holds besides the marker, by relative path. Null means install removes that file.
+// Why exported: the doctor compares a stub with what install would write, so both must build it here.
+export function stubFiles(skill, target, { listed = [], codexPolicy = false } = {}, tree = TREE) {
+  const source = readFileSync(join(tree, 'skills', skill, 'SKILL.md'), 'utf8')
+  // Why: Codex ignores `disable-model-invocation`; its own policy file keeps a manual skill manual.
+  const manual = codexPolicy && /^disable-model-invocation:\s*true\s*$/m.test(source)
+  return {
+    'SKILL.md': stub(skill, source, target, listed.includes(skill)),
+    [CODEX_POLICY]: manual ? 'policy:\n  allow_implicit_invocation: false\n' : null
+  }
+}
+
+// `only` limits install, uninstall and status to those agents, by name.
+export function install({ home = homedir(), tree = TREE, dryRun = false, only } = {}) {
   home = resolve(home)
   const target = pstackHome(home)
   const version = readFileSync(join(tree, 'VERSION'), 'utf8').trim()
@@ -89,48 +106,51 @@ export function install({ home = homedir(), tree = TREE, dryRun = false } = {}) 
     }
   }
   const agents = []
-  for (const { agent, agentHome, skills: root, codexPolicy, listed = [] } of agentRoots(home)) {
+  for (const { agent, agentHome, skills: root, ...shape } of chosenRoots(home, only)) {
     if (!isFolder(agentHome)) {
-      agents.push({ agent, root, status: 'not-installed', placed: 0, skipped: [] })
+      agents.push({ agent, root, status: 'not-installed', placed: 0, added: 0, skipped: [] })
       continue
     }
     if (entryKind(root) !== 'none' && !isFolder(root)) {
-      agents.push({ agent, root, status: 'blocked', placed: 0, skipped: [] })
+      agents.push({ agent, root, status: 'blocked', placed: 0, added: 0, skipped: [] })
       continue
     }
     const skipped = []
     let placed = 0
+    let added = 0
     for (const skill of skills) {
       const dir = join(root, skill)
+      const kind = entryKind(dir)
       // Why: anything already there without our marker is the user's own; never overwrite it.
-      if (entryKind(dir) !== 'none' && !isOurs(dir)) {
+      if (kind !== 'none' && !isOurs(dir)) {
         skipped.push(skill)
         continue
       }
       placed += 1
+      if (kind === 'none') added += 1
       if (dryRun) continue
       mkdirSync(dir, { recursive: true })
-      const source = readFileSync(join(tree, 'skills', skill, 'SKILL.md'), 'utf8')
-      writeFileSync(join(dir, 'SKILL.md'), stub(skill, source, target, listed.includes(skill)))
-      writeFileSync(join(dir, MARKER), `${JSON.stringify({ version })}\n`)
-      // Why: Codex ignores `disable-model-invocation`; its own policy file keeps a manual skill manual.
-      if (codexPolicy && /^disable-model-invocation:\s*true\s*$/m.test(source)) {
-        mkdirSync(join(dir, 'agents'), { recursive: true })
-        writeFileSync(join(dir, CODEX_POLICY), 'policy:\n  allow_implicit_invocation: false\n')
-      } else {
-        rmSync(join(dir, CODEX_POLICY), { force: true })
-        removeIfEmpty(join(dir, 'agents'))
+      for (const [file, text] of Object.entries(stubFiles(skill, target, shape, tree))) {
+        const path = join(dir, file)
+        if (text === null) {
+          rmSync(path, { force: true })
+          removeIfEmpty(dirname(path))
+        } else {
+          mkdirSync(dirname(path), { recursive: true })
+          writeFileSync(path, text)
+        }
       }
+      writeFileSync(join(dir, MARKER), `${JSON.stringify({ version })}\n`)
     }
-    agents.push({ agent, root, status: 'ok', placed, skipped })
+    agents.push({ agent, root, status: 'ok', placed, added, skipped })
   }
   return { home: target, version, dryRun, agents }
 }
 
-export function uninstall({ home = homedir(), tree = TREE, dryRun = false } = {}) {
+export function uninstall({ home = homedir(), tree = TREE, dryRun = false, only } = {}) {
   home = resolve(home)
   const agents = []
-  for (const { agent, agentHome, skills: root } of agentRoots(home)) {
+  for (const { agent, agentHome, skills: root } of chosenRoots(home, only)) {
     let removed = 0
     for (const name of isFolder(root) ? readdirSync(root) : []) {
       const dir = join(root, name)
@@ -149,22 +169,24 @@ export function uninstall({ home = homedir(), tree = TREE, dryRun = false } = {}
     agents.push({ agent, root, removed })
   }
   const target = pstackHome(home)
+  // Why: the stubs of the agents left out still read the pstack home.
+  const keptHome = Boolean(only) && entryKind(target) === 'dir'
   const keptModels = entryKind(join(target, MODELS_FILE)) !== 'none'
-  if (!dryRun && entryKind(target) === 'dir') {
+  if (!dryRun && !keptHome && entryKind(target) === 'dir') {
     for (const name of readdirSync(tree)) rmSync(join(target, name), { recursive: true, force: true })
     removeIfEmpty(target)
   }
-  return { home: target, dryRun, keptModels, agents }
+  return { home: target, dryRun, keptHome, keptModels, agents }
 }
 
-export function status({ home = homedir() } = {}) {
+export function status({ home = homedir(), only } = {}) {
   home = resolve(home)
   const target = pstackHome(home)
   const versionFile = join(target, 'VERSION')
   return {
     home: target,
     version: entryKind(versionFile) === 'file' ? readFileSync(versionFile, 'utf8').trim() : null,
-    agents: agentRoots(home).map(({ agent, skills: root }) => ({
+    agents: chosenRoots(home, only).map(({ agent, skills: root }) => ({
       agent,
       root,
       placed: (isFolder(root) ? readdirSync(root) : []).filter((name) => isOurs(join(root, name))).length
@@ -175,13 +197,19 @@ export function status({ home = homedir() } = {}) {
 export function summarize(result) {
   const lines = [`pstack home: ${result.home}${result.version ? ` (${result.version.split('\n')[0]})` : ''}`]
   if (result.dryRun) lines.unshift('Dry run: nothing was written.')
+  // Why: only install tells a first stub from a rewritten one; status has no split.
+  const split = ({ placed, added }) => {
+    const parts = [added > 0 && `${added} new`, placed > added && `${placed - added} updated`].filter(Boolean)
+    return parts.length ? ` (${parts.join(', ')})` : ''
+  }
   for (const entry of result.agents) {
     if (entry.status === 'not-installed') lines.push(`${entry.agent}: agent not found, nothing placed`)
     else if (entry.status === 'blocked') lines.push(`${entry.agent}: ${entry.root} is not a folder, nothing placed`)
     else if ('removed' in entry) lines.push(`${entry.agent}: ${entry.removed} skills ${result.dryRun ? 'would be removed' : 'removed'}`)
-    else if (entry.skipped?.length) lines.push(`${entry.agent}: ${entry.placed} skills, kept your own ${entry.skipped.join(', ')}`)
-    else lines.push(`${entry.agent}: ${entry.placed} skills`)
+    else if (entry.skipped?.length) lines.push(`${entry.agent}: ${entry.placed} skills${split(entry)}, kept your own ${entry.skipped.join(', ')}`)
+    else lines.push(`${entry.agent}: ${entry.placed} skills${split(entry)}`)
   }
+  if (result.keptHome) lines.push('kept the pstack home, which the other agents still read')
   if (result.keptModels) lines.push(`kept your model choices: ${join(result.home, MODELS_FILE)}`)
   return lines.join('\n')
 }
