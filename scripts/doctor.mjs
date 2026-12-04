@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Checks an install without writing: each stub must point at a pstack home that has its skill, carry the installed version,
-// and hold what the installer would write now.
+// and hold what the installer would write now from that pstack home.
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { agentRoots, pstackHome, stubFiles } from '../skill-placement.mjs'
@@ -56,8 +56,9 @@ function stale(recorded, installed) {
 }
 
 function outdated(dir, skill, target, shape) {
-  const expected = attempt(() => stubFiles(skill, target, shape))
-  // Why: a skill this checkout does not ship has no expected stub; the installer neither writes nor removes it.
+  // Why the pstack home as the tree: the check is about this install, not about how far the checkout has moved from it.
+  const expected = attempt(() => stubFiles(skill, target, shape, target))
+  // Why: a skill the pstack home lacks has no expected stub; a stub that points there is already reported as broken.
   if (!expected) return null
   const reasons = []
   for (const [file, want] of Object.entries(expected)) {
