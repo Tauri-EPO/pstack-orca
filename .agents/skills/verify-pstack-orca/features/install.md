@@ -6,6 +6,7 @@ Copies `tree/` to `<home>/.pstack-orca` and writes one stub folder per skill int
 
 - Only agents whose home folder exists get stubs. The summary line for the others says `agent not found, nothing placed`.
 - Each stub folder holds `SKILL.md` and `.pstack-orca.json`. For Codex, a skill marked `disable-model-invocation: true` also gets `agents/openai.yaml`.
+- Claude Code's stubs for `poteto-mode` and `interrogate` have no `disable-model-invocation` line, while every other stub keeps its source's frontmatter. Codex still gets `agents/openai.yaml` for both.
 - Each stub names the pstack home by absolute path, with forward slashes.
 - Reinstalling replaces the copy and the stubs, and leaves `<home>/.pstack-orca/pstack-models.md` byte for byte as it was.
 - `--dry-run` reports the same counts and writes nothing.

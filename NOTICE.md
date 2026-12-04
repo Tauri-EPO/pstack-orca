@@ -4,6 +4,8 @@ This is a community port. It is not made, reviewed, or endorsed by Lauren Tan, C
 
 `tree/` is generated from [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan, MIT license. `tree/VERSION` names the pstack version and the `cursor/plugins` commit it came from. The only changes are the ones `scripts/build-tree.mjs` makes: one line added under the title of each skill that uses Cursor names, links to files the tree leaves out pointed at GitHub, `docs/harness/orca.md` added, and the guide images and the `statechart` test corpus left out to keep the plugin small.
 
+The installer copies each skill's frontmatter into the stub it writes. In Claude Code's stubs for `poteto-mode` and `interrogate` it drops `disable-model-invocation: true`, so Claude can load those two from the user's words. `tree/` keeps pstack's flag.
+
 `scripts/build-tree.mjs` is adapted from `scripts/generate-pstack-harness-trees.mjs` in the same repository, MIT license.
 
 Five skills in `tree/skills/` (`grilling`, `diagnosing-bugs`, `writing-for-agents`, `research`, `wizard`) are copied unchanged from [mattpocock/skills](https://github.com/mattpocock/skills) by Matt Pocock, MIT license, at the commit `tree/VERSION` names. His license text is `tree/LICENSE.mattpocock-skills`. This is not made, reviewed, or endorsed by Matt Pocock.
