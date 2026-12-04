@@ -24,6 +24,8 @@ That copies pstack to `~/.pstack-orca` and writes one small stub per skill into 
 
 Then, in any agent, run `setup-pstack` once and use `poteto-mode` for work that needs rigor.
 
+Outside Orca, `node scripts/place.mjs install` does the same. Its summary says, per agent, how many stubs are new and how many it rewrote: `codex: 64 skills (1 new, 63 updated)`. `--agent <name>`, once per agent, limits which agents get pstack for the first time; an agent that already has stubs is always updated, because every agent reads the same copy. With `uninstall`, `--agent` removes only those agents' stubs, and the copy stays while another agent still has stubs.
+
 `node scripts/doctor.mjs --home <your home folder>` checks an install without writing anything: it counts each agent's stubs and exits non-zero when one is broken, older than the installed copy, or different from what the installer writes now.
 
 ## Limits

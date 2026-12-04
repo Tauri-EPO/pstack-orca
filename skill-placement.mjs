@@ -55,6 +55,10 @@ function isOurs(dir) {
   return entryKind(dir) === 'dir' && entryKind(join(dir, MARKER)) === 'file'
 }
 
+function hasStubs(root) {
+  return isFolder(root) && readdirSync(root).some((name) => isOurs(join(root, name)))
+}
+
 function removeIfEmpty(dir) {
   try {
     if (entryKind(dir) === 'dir' && readdirSync(dir).length === 0) rmdirSync(dir)
@@ -70,9 +74,7 @@ function removeStub(dir) {
   removeIfEmpty(dir)
 }
 
-function stub(skill, source, target, listed) {
-  let frontmatter = source.match(/^---\r?\n[\s\S]*?\r?\n---/)?.[0]?.replace(/\r\n/g, '\n')
-  if (!frontmatter) throw new Error(`skills/${skill}/SKILL.md has no frontmatter`)
+function stub(skill, frontmatter, target, listed) {
   if (listed) frontmatter = frontmatter.replace(/^disable-model-invocation:.*\n/m, '')
   const root = forward(target)
   return `${frontmatter}
@@ -90,15 +92,18 @@ This is a stub. pstack is installed at \`${root}\`.
 // Why exported: the doctor compares a stub with what install would write, so both must build it here.
 export function stubFiles(skill, target, { listed = [], codexPolicy = false } = {}, tree = TREE) {
   const source = readFileSync(join(tree, 'skills', skill, 'SKILL.md'), 'utf8')
+  const frontmatter = source.match(/^---\r?\n[\s\S]*?\r?\n---/)?.[0]?.replace(/\r\n/g, '\n')
+  if (!frontmatter) throw new Error(`skills/${skill}/SKILL.md has no frontmatter`)
   // Why: Codex ignores `disable-model-invocation`; its own policy file keeps a manual skill manual.
-  const manual = codexPolicy && /^disable-model-invocation:\s*true\s*$/m.test(source)
+  // Why the frontmatter alone: a skill may quote that line in its body.
+  const manual = codexPolicy && /^disable-model-invocation:\s*true\s*$/m.test(frontmatter)
   return {
-    'SKILL.md': stub(skill, source, target, listed.includes(skill)),
+    'SKILL.md': stub(skill, frontmatter, target, listed.includes(skill)),
     [CODEX_POLICY]: manual ? 'policy:\n  allow_implicit_invocation: false\n' : null
   }
 }
 
-// `only` limits install, uninstall and status to those agents, by name.
+// `only` names agents. Install gives first stubs to those alone; uninstall and status handle those alone.
 export function install({ home = homedir(), tree = TREE, dryRun = false, only } = {}) {
   home = resolve(home)
   const target = pstackHome(home)
@@ -113,7 +118,9 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
     }
   }
   const agents = []
-  for (const { agent, agentHome, skills: root, ...shape } of chosenRoots(home, only)) {
+  for (const { agent, agentHome, skills: root, ...shape } of agentRoots(home)) {
+    // Why: every agent reads the copy replaced above, so one that has stubs is rewritten even when `only` leaves it out.
+    if (only && !only.includes(agent) && !hasStubs(root)) continue
     if (!isFolder(agentHome)) {
       agents.push({ agent, root, status: 'not-installed', placed: 0, added: 0, skipped: [], orphans: [] })
       continue
@@ -154,7 +161,7 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
     if (!dryRun) for (const name of orphans) removeStub(join(root, name))
     agents.push({ agent, root, status: 'ok', placed, added, skipped, orphans })
   }
-  return { home: target, version, dryRun, agents }
+  return { home: target, version, dryRun, only, agents }
 }
 
 export function uninstall({ home = homedir(), tree = TREE, dryRun = false, only } = {}) {
@@ -177,7 +184,7 @@ export function uninstall({ home = homedir(), tree = TREE, dryRun = false, only 
   }
   const target = pstackHome(home)
   // Why: the stubs of the agents left out still read the pstack home.
-  const keptHome = Boolean(only) && entryKind(target) === 'dir'
+  const keptHome = entryKind(target) === 'dir' && agentRoots(home).some(({ agent, skills }) => only && !only.includes(agent) && hasStubs(skills))
   const keptModels = entryKind(join(target, MODELS_FILE)) !== 'none'
   if (!dryRun && !keptHome && entryKind(target) === 'dir') {
     for (const name of readdirSync(tree)) rmSync(join(target, name), { recursive: true, force: true })
@@ -205,9 +212,11 @@ export function summarize(result) {
   const lines = [`pstack home: ${result.home}${result.version ? ` (${result.version.split('\n')[0]})` : ''}`]
   if (result.dryRun) lines.unshift('Dry run: nothing was written.')
   // Why: only install tells a first stub from a rewritten one; status has no split.
-  const split = ({ placed, added }) => {
+  const split = ({ agent, placed, added }) => {
     const parts = [added > 0 && `${added} new`, placed > added && `${placed - added} updated`].filter(Boolean)
-    return parts.length ? ` (${parts.join(', ')})` : ''
+    // Why said: `only` left this agent out, so the reader needs the reason it changed.
+    const unasked = result.only && !result.only.includes(agent) ? ', updated because it already had stubs' : ''
+    return (parts.length ? ` (${parts.join(', ')})` : '') + unasked
   }
   const removed = result.dryRun ? 'would be removed' : 'removed'
   for (const entry of result.agents) {

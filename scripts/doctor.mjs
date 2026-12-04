@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Checks an install without writing: each stub must point at a pstack home that has its skill, carry the installed version,
-// and hold what the installer would write now from that pstack home.
+// and hold what the installer would write now from the pstack home it names.
 import { lstatSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { agentRoots, pstackHome, stubFiles } from '../skill-placement.mjs'
@@ -35,9 +35,13 @@ function stubs(root) {
   )
 }
 
-function broken(dir, skill) {
+// The pstack home a stub names: the path the installer was given, which may not be spelled like --home.
+function pointedAt(dir) {
   const text = attempt(() => readFileSync(join(dir, 'SKILL.md'), 'utf8'))
-  const pointed = text?.match(/^This is a stub\. pstack is installed at `([^`\r\n]+)`\./m)?.[1]
+  return text?.match(/^This is a stub\. pstack is installed at `([^`\r\n]+)`\./m)?.[1]
+}
+
+function broken(pointed, skill) {
   if (!pointed) return 'names no pstack home'
   if (!isFolder(pointed)) return `points at ${pointed}, which does not exist`
   if (attempt(() => statSync(join(pointed, 'skills', skill, 'SKILL.md')).isFile()) !== true) return `${pointed} does not have this skill`
@@ -55,11 +59,12 @@ function stale(recorded, installed) {
   return `records "${have[line] ?? ''}", pstack home has "${want[line] ?? ''}"`
 }
 
-function outdated(dir, skill, target, shape) {
-  // Why the pstack home as the tree: the check is about this install, not about how far the checkout has moved from it.
-  const expected = attempt(() => stubFiles(skill, target, shape, target))
-  // Why: a skill the pstack home lacks has no expected stub; a stub that points there is already reported as broken.
-  if (!expected) return null
+function outdated(dir, skill, pointed, shape) {
+  // Why the path the stub names, as target: a link to the home, or another letter case of a Windows drive, reaches the same
+  // folder under another name, and the stub would differ only by that name.
+  // Why the same path as the tree: the check is about this install, not about how far the checkout has moved from it.
+  const expected = attempt(() => stubFiles(skill, pointed, shape, pointed))
+  if (!expected) return 'the pstack home has no usable copy of this skill'
   const reasons = []
   for (const [file, want] of Object.entries(expected)) {
     const have = attempt(() => readFileSync(join(dir, file), 'utf8')) ?? null
@@ -91,9 +96,12 @@ for (const { agent, skills: root, ...shape } of agentRoots(home)) {
   const names = stubs(root)
   for (const skill of names) {
     const dir = join(root, skill)
-    note('broken', broken(dir, skill), skill)
+    const pointed = pointedAt(dir)
+    const why = broken(pointed, skill)
+    note('broken', why, skill)
     note('stale', stale(clean(attempt(() => JSON.parse(readFileSync(join(dir, MARKER), 'utf8')).version)), installed), skill)
-    note('outdated', outdated(dir, skill, target, shape), skill)
+    // Why not when broken: that reason already covers the stub, and it has no pstack home to build from.
+    if (!why) note('outdated', outdated(dir, skill, pointed, shape), skill)
   }
   bad += counts.broken + counts.stale + counts.outdated
   console.log(`${agent}: ${names.length} stubs, ${counts.broken} broken, ${counts.stale} stale, ${counts.outdated} outdated`)

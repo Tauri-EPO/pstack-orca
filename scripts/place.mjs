@@ -2,7 +2,9 @@
 // Runs the plugin's commands without Orca.
 import { agentRoots, install, status, summarize, uninstall } from '../skill-placement.mjs'
 
-const USAGE = 'Usage: node scripts/place.mjs <install|uninstall|status> [--dry-run] [--json] [--home <dir>] [--agent <name>]...'
+const USAGE = `Usage: node scripts/place.mjs <install|uninstall|status> [--dry-run] [--json] [--home <dir>] [--agent <name>]...
+--agent: install gives first stubs to the named agents alone and still updates every agent that has stubs;
+         uninstall and status handle the named agents alone.`
 const commands = new Map([['install', install], ['uninstall', uninstall], ['status', status]])
 
 function fail(message) {
