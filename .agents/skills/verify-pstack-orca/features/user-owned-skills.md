@@ -24,7 +24,7 @@ node scripts/place.mjs uninstall --home <home>
 node HOME_SH snapshot <home> > after.txt
 ```
 
-Proof: install prints `claude: 63 skills, kept your own tdd`; the line `link .claude/skills/tdd` is in both snapshots; and the lines under `user-skill-target/` are identical in both, so nothing was written through the link.
+Proof: install prints `claude: 63 skills (63 new), kept your own tdd`; the line `link .claude/skills/tdd` is in both snapshots; and the lines under `user-skill-target/` are identical in both, so nothing was written through the link.
 
 For a plain folder, create `<home>/.claude/skills/tdd/SKILL.md` by hand in place of the `link` step and check that its hash is unchanged.
 

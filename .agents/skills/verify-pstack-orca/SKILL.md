@@ -30,7 +30,7 @@ Ready means the command printed a path. Keep it; every later command takes it. T
 node scripts/doctor.mjs --home <scratch home>
 ```
 
-It writes nothing. Exit 0 with `0 broken, 0 stale` on every line means the install in that home is consistent. Exit 1 names what is wrong. Exit 2 means the arguments were wrong. Before driving anything, also confirm the tree matches its sources when both source checkouts are at hand:
+It writes nothing. Exit 0 with `0 broken, 0 stale, 0 outdated` on every line means the install in that home is consistent. Exit 1 names what is wrong. Exit 2 means the arguments were wrong. Before driving anything, also confirm the tree matches its sources when both source checkouts are at hand:
 
 ```text
 node scripts/build-tree.mjs <cursor/plugins checkout> <mattpocock/skills checkout> --check
@@ -44,6 +44,7 @@ node scripts/build-tree.mjs <cursor/plugins checkout> <mattpocock/skills checkou
 | Install, writing nothing | `node scripts/place.mjs install --home <home> --dry-run` |
 | Status | `node scripts/place.mjs status --home <home>` |
 | Uninstall | `node scripts/place.mjs uninstall --home <home>` |
+| Only some agents | add `--agent <name>`, once per agent. Install: only those get their first stubs, and every agent that has stubs is still updated. Uninstall and status: only those are handled |
 | Machine-readable result | add `--json` to any of the three |
 | Put a skill of the user's own in the way | `node HOME_SH link <home> <agent> <skill>` (a junction on Windows, a directory symlink on Linux), or create `<home>/<agent skills folder>/<skill>/SKILL.md` by hand |
 | Plugin command in a running Orca | `orca plugin dev request local.pstack-orca <install or status or uninstall> --data "{\"dryRun\":true}" --json` |

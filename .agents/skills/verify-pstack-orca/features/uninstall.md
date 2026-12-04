@@ -7,6 +7,7 @@ Removes the stubs and the copy that install wrote, and nothing else.
 - Removes only folders that hold the `.pstack-orca.json` marker, and inside them only the files install wrote. A file the user added inside a stub folder stays, and so does the folder.
 - Removes the skills folders install had to create, when they end up empty.
 - Removes the generated entries of `<home>/.pstack-orca` and keeps `pstack-models.md`. The summary says `kept your model choices: <path>`.
+- With `--agent <name>`, removes only those agents' stubs. While an agent left out still has a stub, the whole pstack home stays and the summary says so. When none has, the copy is removed as in a full uninstall and `pstack-models.md` stays.
 - `--dry-run` reports what would be removed and writes nothing.
 
 ## How to get to it (user POV)
