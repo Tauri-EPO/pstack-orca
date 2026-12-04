@@ -4,11 +4,13 @@ A read-only check of an install: are the stubs there, do they point at a pstack 
 
 ## Sub-features
 
-- One line per agent: `<agent>: N stubs, B broken, S stale, O outdated`.
-- Broken: the stub points at a pstack home or skill file that does not exist, or its marker is unreadable. The stub of a dropped skill reads `<pstack home> does not have this skill`. Install removes such a stub when it replaces the copy that had the skill, so one the doctor finds was left behind then: see the gotchas in [install.md](install.md).
+- One line per agent: `<agent>: N stubs, B broken, S stale, O outdated`, with `, U unreadable markers` added when there are any.
+- Broken: the stub points at a pstack home or skill file that does not exist. The stub of a dropped skill reads `<pstack home> does not have this skill`. Install removes such a stub, and tries again one it could not remove, so the next install clears it.
 - Stale: the version in the stub's marker differs from `<home>/.pstack-orca/VERSION`.
-- Outdated: the stub's `SKILL.md` differs from what the installer would write from the installed copy, or `agents/openai.yaml` is missing where the installer writes one or present where it does not. The doctor builds the expected files with `stubFiles`, the function install uses. A stub already reported as broken is not also counted here.
-- Exit 0 when nothing is broken, stale or outdated, 1 when something is, 2 on wrong arguments.
+- Outdated: the stub's `SKILL.md` differs from what the installer would write from the installed copy, or `agents/openai.yaml` is missing where the installer writes one or present where it does not. The doctor builds the expected files with `stubFiles`, the function install uses. A stub whose marker has no `skill`, from an install before the marker recorded it, is outdated too: `outdated, marker does not name its skill`. A stub already reported as broken is not also counted here.
+- Unreadable marker: a folder whose `.pstack-orca.json` is not a marker install writes (empty, not JSON, an array, `{}`). It is not a stub and not in `N`. Its line reads `unreadable marker, .pstack-orca.json is not one the installer writes: <folders>`.
+- Exit 0 when nothing is broken, stale, outdated or unreadable, 1 when something is, 2 on wrong arguments.
+- The last lines say what to do. `Run the installer again to fix broken, stale or outdated stubs.` is printed only for stubs, which install rewrites or removes. For an unreadable marker it says `Check or delete each folder with an unreadable marker. The installer takes it as yours and leaves it alone.`
 
 ## How to get to it (user POV)
 
@@ -27,8 +29,10 @@ Then change the first line of `<home>/.pstack-orca/VERSION` by hand and run it a
 
 For outdated, start from a fresh install, change any line of one Claude stub's `SKILL.md` and delete `agents/openai.yaml` from one Codex stub that has it. Expect exit 1 with `outdated, SKILL.md differs from what the installer writes: <skill>` under `claude` and `outdated, agents/openai.yaml is missing: <skill>` under `codex`. Install again: expect exit 0.
 
+For an unreadable marker, make `<home>/.claude/skills/wizard/` by hand with a `SKILL.md` and an empty `.pstack-orca.json`, then install. Expect `kept your own wizard` from install, and from the doctor exit 1 with `1 unreadable marker` on the `claude` line and the check-or-delete advice, without the run-the-installer line. The folder's lines are identical in snapshots taken before install, after it and after uninstall.
+
 ## Gotchas
 
 - `--home` is required. There is no default, so it never checks the real home by accident.
-- A folder without the marker is the user's own and is not counted at all.
+- Only a folder the installer owns is counted, by the test install and uninstall use (`stubMarker`). A folder without the marker, a link, and a stub copied under another name, whose marker names the folder it came from, are the user's own and are not reported at all. Neither is a folder whose marker has no `skill` under a name `<home>/.pstack-orca/skills` does not have.
 - Outdated reads each skill from the pstack home the stub itself names, not from `tree/` of the checkout and not from the spelling of `--home`. A checkout ahead of or behind the installed copy does not change the result, and neither does a `--home` that reaches the folder through a link or, on Windows, with another letter case for the drive.

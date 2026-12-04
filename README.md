@@ -20,13 +20,13 @@ orca plugin install Tauri-EPO/pstack-orca
 
 Orca asks you to approve it, because the plugin runs code. Then run **pstack: Install or update skills for my agents** from the command palette.
 
-That copies pstack to `~/.pstack-orca` and writes one small stub per skill into each agent's skills folder. It only touches agents whose home folder exists and never overwrites a skill folder or link it did not create. Run again after an update, it also removes its own stub for a skill pstack no longer ships. **pstack: Remove skills from my agents** removes only the files it wrote and keeps `~/.pstack-orca/pstack-models.md`, your model choices.
+That copies pstack to `~/.pstack-orca` and writes one small stub per skill into each agent's skills folder. It only touches agents whose home folder exists and never overwrites a skill folder or link it did not create. Each stub records which skill it is for, so a stub you copy under another name is yours, and install, remove and the doctor leave it alone. Run again after an update, it also removes its own stub for a skill pstack no longer ships, and tries again one it could not remove the last time. **pstack: Remove skills from my agents** removes only the files it wrote and keeps `~/.pstack-orca/pstack-models.md`, your model choices.
 
-Then, in any agent, run `setup-pstack` once and use `poteto-mode` for work that needs rigor. `setup-pstack` starts by naming each agent that has no stubs, or stubs from another version, and the command that installs them.
+Then, in any agent, run `setup-pstack` once and use `poteto-mode` for work that needs rigor. `setup-pstack` starts by naming each agent that has no stubs, stubs from another version, or stubs from an install before they recorded their skill, and the command that installs them.
 
 Outside Orca, `node scripts/place.mjs install` does the same. Its summary says, per agent, how many stubs are new and how many it rewrote: `codex: 64 skills (1 new, 63 updated)`. `--agent <name>`, once per agent, limits which agents get pstack for the first time; an agent that already has stubs is always updated, because every agent reads the same copy. With `uninstall`, `--agent` removes only those agents' stubs, and the copy stays while another agent still has stubs.
 
-`node scripts/doctor.mjs --home <your home folder>` checks an install without writing anything: it counts each agent's stubs and exits non-zero when one is broken, older than the installed copy, or different from what the installer writes now.
+`node scripts/doctor.mjs --home <your home folder>` checks an install without writing anything: it counts each agent's stubs and exits non-zero when one is broken, older than the installed copy, or different from what the installer writes now. Stubs from an install before they recorded their skill count as different, until you install again. It also names a folder whose `.pstack-orca.json` the installer did not write, which the installer leaves alone.
 
 ## Limits
 
