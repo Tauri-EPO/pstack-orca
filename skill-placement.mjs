@@ -55,8 +55,8 @@ function isOurs(dir) {
   return entryKind(dir) === 'dir' && entryKind(join(dir, MARKER)) === 'file'
 }
 
-function hasStubs(root) {
-  return isFolder(root) && readdirSync(root).some((name) => isOurs(join(root, name)))
+function hasStubs(root, counts = () => true) {
+  return isFolder(root) && readdirSync(root).some((name) => counts(name) && isOurs(join(root, name)))
 }
 
 function removeIfEmpty(dir) {
@@ -67,11 +67,22 @@ function removeIfEmpty(dir) {
   }
 }
 
+// Removes what install wrote in a stub folder and says whether the folder itself went.
 // Why file by file: a note the user added inside a stub folder is theirs, so the folder stays if it is not empty.
 function removeStub(dir) {
   for (const file of ['SKILL.md', MARKER, CODEX_POLICY]) rmSync(join(dir, file), { force: true })
-  removeIfEmpty(join(dir, 'agents'))
+  removeIfEmpty(join(dir, dirname(CODEX_POLICY)))
   removeIfEmpty(dir)
+  return entryKind(dir) === 'none'
+}
+
+// Whether removeStub would leave the folder: it holds an entry install did not write. A dry run asks this.
+function holdsOthers(dir) {
+  const [folder, file] = CODEX_POLICY.split('/')
+  return readdirSync(dir).some((name) => {
+    if (name === 'SKILL.md' || name === MARKER) return false
+    return name !== folder || entryKind(join(dir, name)) !== 'dir' || readdirSync(join(dir, name)).some((inner) => inner !== file)
+  })
 }
 
 function stub(skill, frontmatter, target, listed) {
@@ -109,6 +120,14 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
   const target = pstackHome(home)
   const version = readFileSync(join(tree, 'VERSION'), 'utf8').trim()
   const skills = readdirSync(join(tree, 'skills'))
+  // Why without case: where the file system ignores case, a stub folder reads back with the spelling it was first
+  // given. Compared exactly, a skill the tree now spells another way would make the folder install has just
+  // written look like a stub of a dropped skill.
+  const shipped = new Set(skills.map((name) => name.toLowerCase()))
+  const current = (name) => shipped.has(name.toLowerCase())
+  // Why read before the copy is replaced: only a name the previous copy had was ever a pstack skill. A marked
+  // folder under another name is a stub the user copied, marker and all, and is theirs.
+  const previous = isFolder(join(target, 'skills')) ? readdirSync(join(target, 'skills')) : []
   if (!dryRun) {
     mkdirSync(target, { recursive: true })
     // Why entry by entry: the user's model choices live beside these and must survive a copy that fails halfway.
@@ -119,8 +138,12 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
   }
   const agents = []
   for (const { agent, agentHome, skills: root, ...shape } of agentRoots(home)) {
+    // A stub of a skill the previous copy had and the tree no longer has.
+    const dropped = (isFolder(root) ? readdirSync(root) : []).filter((name) => previous.includes(name) && !current(name) && isOurs(join(root, name)))
     // Why: every agent reads the copy replaced above, so one that has stubs is rewritten even when `only` leaves it out.
-    if (only && !only.includes(agent) && !hasStubs(root)) continue
+    // Why current skills alone count: an agent left with nothing but stubs of dropped skills is cleaned, not given pstack.
+    const place = !only || only.includes(agent) || hasStubs(root, current)
+    if (!place && !dropped.length) continue
     if (!isFolder(agentHome)) {
       agents.push({ agent, root, status: 'not-installed', placed: 0, added: 0, skipped: [], orphans: [] })
       continue
@@ -132,7 +155,7 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
     const skipped = []
     let placed = 0
     let added = 0
-    for (const skill of skills) {
+    for (const skill of place ? skills : []) {
       const dir = join(root, skill)
       const kind = entryKind(dir)
       // Why: anything already there without our marker is the user's own; never overwrite it.
@@ -156,9 +179,17 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
       }
       writeFileSync(join(dir, MARKER), `${JSON.stringify({ version })}\n`)
     }
-    // Why: the copy no longer has these skills, so a stub left for one sends the agent to a file that is gone.
-    const orphans = (isFolder(root) ? readdirSync(root) : []).filter((name) => !skills.includes(name) && isOurs(join(root, name)))
-    if (!dryRun) for (const name of orphans) removeStub(join(root, name))
+    // Why removed: the copy no longer has these skills, so a stub left for one sends the agent to a file that is gone.
+    const orphans = dropped.map((skill) => {
+      const dir = join(root, skill)
+      // Why caught: a folder that cannot be removed must not stop the install for the agents after this one.
+      try {
+        const gone = dryRun ? !holdsOthers(dir) : removeStub(dir)
+        return { skill, outcome: gone ? 'removed' : 'kept-folder' }
+      } catch (error) {
+        return { skill, outcome: 'failed', error: error.message }
+      }
+    })
     agents.push({ agent, root, status: 'ok', placed, added, skipped, orphans })
   }
   return { home: target, version, dryRun, only, agents }
@@ -212,11 +243,9 @@ export function summarize(result) {
   const lines = [`pstack home: ${result.home}${result.version ? ` (${result.version.split('\n')[0]})` : ''}`]
   if (result.dryRun) lines.unshift('Dry run: nothing was written.')
   // Why: only install tells a first stub from a rewritten one; status has no split.
-  const split = ({ agent, placed, added }) => {
+  const split = ({ placed, added }) => {
     const parts = [added > 0 && `${added} new`, placed > added && `${placed - added} updated`].filter(Boolean)
-    // Why said: `only` left this agent out, so the reader needs the reason it changed.
-    const unasked = result.only && !result.only.includes(agent) ? ', updated because it already had stubs' : ''
-    return (parts.length ? ` (${parts.join(', ')})` : '') + unasked
+    return parts.length ? ` (${parts.join(', ')})` : ''
   }
   const removed = result.dryRun ? 'would be removed' : 'removed'
   for (const entry of result.agents) {
@@ -224,9 +253,16 @@ export function summarize(result) {
     else if (entry.status === 'blocked') lines.push(`${entry.agent}: ${entry.root} is not a folder, nothing placed`)
     else if ('removed' in entry) lines.push(`${entry.agent}: ${entry.removed} skills ${removed}`)
     else {
-      const orphans = entry.orphans?.length ? `, ${entry.orphans.length} ${removed}` : ''
-      const kept = entry.skipped?.length ? `, kept your own ${entry.skipped.join(', ')}` : ''
-      lines.push(`${entry.agent}: ${entry.placed} skills${split(entry)}${orphans}${kept}`)
+      const orphans = (outcome) => (entry.orphans ?? []).filter((orphan) => orphan.outcome === outcome).map(({ skill }) => skill)
+      const parts = [
+        // Why said: `only` left this agent out, so the reader needs the reason it changed.
+        entry.placed > 0 && result.only && !result.only.includes(entry.agent) && 'updated because it already had stubs',
+        orphans('removed').length > 0 && `${orphans('removed').length} ${removed}`,
+        ...orphans('kept-folder').map((skill) => `${result.dryRun ? 'would keep' : 'kept'} ${skill} folder, which holds your own files`),
+        ...orphans('failed').map((skill) => `kept ${skill}, could not remove it`),
+        entry.skipped?.length > 0 && `kept your own ${entry.skipped.join(', ')}`
+      ]
+      lines.push([`${entry.agent}: ${entry.placed} skills${split(entry)}`, ...parts.filter(Boolean)].join(', '))
     }
   }
   if (result.keptHome) lines.push('kept the pstack home, which the other agents still read')
