@@ -22,7 +22,7 @@ Orca asks you to approve it, because the plugin runs code. Then run **pstack: In
 
 That copies pstack to `~/.pstack-orca` and writes one small stub per skill into each agent's skills folder. It only touches agents whose home folder exists and never overwrites a skill folder or link it did not create. **pstack: Remove skills from my agents** removes only the files it wrote and keeps `~/.pstack-orca/pstack-models.md`, your model choices.
 
-Then, in any agent, run `setup-pstack` once and use `poteto-mode` for work that needs rigor.
+Then, in any agent, run `setup-pstack` once and use `poteto-mode` for work that needs rigor. `setup-pstack` starts by naming each agent that has no stubs, or stubs from another version, and the command that installs them.
 
 `node scripts/doctor.mjs --home <your home folder>` checks an install without writing anything: it counts each agent's stubs and exits non-zero when one is broken or older than the installed copy.
 
@@ -31,8 +31,8 @@ Then, in any agent, run `setup-pstack` once and use `poteto-mode` for work that 
 - Orca has no read-only worker. A judge is told not to edit, and the coordinator checks `git status` afterward.
 - An Orca worker ends the coordinator's turn, so `arena`, `swarm` and `interrogate` run across several turns.
 - Tested on Windows with Claude Code coordinating and Codex and Antigravity as workers. Not yet tested there with Cursor or Grok, or for `setup-pstack` and `poteto-mode`.
-- Tested on Linux in part, on 2026-12-04, on Ubuntu with Claude Code 2.1.336: the installer and the doctor on a real home and on scratch homes, and a typed `/interrogate` and `/poteto-mode`, which loaded their stubs in `claude -p`, in the Claude Code TUI inside an Orca terminal, and through stream-json input. Not yet tested on Linux: Codex, Antigravity, Cursor and Grok as agents. Not yet tested on macOS.
-- Skills are manual, as in pstack: type the name. `setup-pstack` is the exception everywhere. In Claude Code, `poteto-mode` and `interrogate` also load when you ask for them in words, so their descriptions sit in the skill list of every session. In Codex and Antigravity the manual skills do not show in the automatic skill list.
+- Tested on Linux in part, on 2026-12-04, on Ubuntu with Claude Code 2.1.336: the installer and the doctor on a real home and on scratch homes, and a typed `/interrogate` and `/poteto-mode`, which loaded their stubs in `claude -p`, in the Claude Code TUI inside an Orca terminal, and through stream-json input. Not yet tested on Linux: Codex, Antigravity, Cursor and Grok as agents, and `setup-pstack` from start to finish. Its install check was only applied on its own, through `claude -p`. Not yet tested on macOS.
+- pstack's own skills are manual, as in pstack: type the name. `setup-pstack` is the one exception among them. `deslop` and the five skills by Matt Pocock are not manual, so their descriptions sit in every agent's skill list and an agent can load them on its own. In Claude Code, the same holds for `poteto-mode` and `interrogate`. In Codex and Antigravity the manual skills do not show in the automatic skill list.
 
 ## Updating from the sources
 
