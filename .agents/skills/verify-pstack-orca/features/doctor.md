@@ -5,7 +5,7 @@ A read-only check of an install: are the stubs there, do they point at a pstack 
 ## Sub-features
 
 - One line per agent: `<agent>: N stubs, B broken, S stale, O outdated`.
-- Broken: the stub points at a pstack home or skill file that does not exist, or its marker is unreadable.
+- Broken: the stub points at a pstack home or skill file that does not exist, or its marker is unreadable. The stub of a skill the installed copy dropped reads `<pstack home> does not have this skill`, and the next install removes it.
 - Stale: the version in the stub's marker differs from `<home>/.pstack-orca/VERSION`.
 - Outdated: the stub's `SKILL.md` differs from what the installer would write from the installed copy, or `agents/openai.yaml` is missing where the installer writes one or present where it does not. The doctor builds the expected files with `stubFiles`, the function install uses.
 - Exit 0 when nothing is broken, stale or outdated, 1 when something is, 2 on wrong arguments.

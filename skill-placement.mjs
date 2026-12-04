@@ -63,6 +63,13 @@ function removeIfEmpty(dir) {
   }
 }
 
+// Why file by file: a note the user added inside a stub folder is theirs, so the folder stays if it is not empty.
+function removeStub(dir) {
+  for (const file of ['SKILL.md', MARKER, CODEX_POLICY]) rmSync(join(dir, file), { force: true })
+  removeIfEmpty(join(dir, 'agents'))
+  removeIfEmpty(dir)
+}
+
 function stub(skill, source, target, listed) {
   let frontmatter = source.match(/^---\r?\n[\s\S]*?\r?\n---/)?.[0]?.replace(/\r\n/g, '\n')
   if (!frontmatter) throw new Error(`skills/${skill}/SKILL.md has no frontmatter`)
@@ -108,11 +115,11 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
   const agents = []
   for (const { agent, agentHome, skills: root, ...shape } of chosenRoots(home, only)) {
     if (!isFolder(agentHome)) {
-      agents.push({ agent, root, status: 'not-installed', placed: 0, added: 0, skipped: [] })
+      agents.push({ agent, root, status: 'not-installed', placed: 0, added: 0, skipped: [], orphans: [] })
       continue
     }
     if (entryKind(root) !== 'none' && !isFolder(root)) {
-      agents.push({ agent, root, status: 'blocked', placed: 0, added: 0, skipped: [] })
+      agents.push({ agent, root, status: 'blocked', placed: 0, added: 0, skipped: [], orphans: [] })
       continue
     }
     const skipped = []
@@ -142,7 +149,10 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
       }
       writeFileSync(join(dir, MARKER), `${JSON.stringify({ version })}\n`)
     }
-    agents.push({ agent, root, status: 'ok', placed, added, skipped })
+    // Why: the copy no longer has these skills, so a stub left for one sends the agent to a file that is gone.
+    const orphans = (isFolder(root) ? readdirSync(root) : []).filter((name) => !skills.includes(name) && isOurs(join(root, name)))
+    if (!dryRun) for (const name of orphans) removeStub(join(root, name))
+    agents.push({ agent, root, status: 'ok', placed, added, skipped, orphans })
   }
   return { home: target, version, dryRun, agents }
 }
@@ -157,10 +167,7 @@ export function uninstall({ home = homedir(), tree = TREE, dryRun = false, only 
       if (!isOurs(dir)) continue
       removed += 1
       if (dryRun) continue
-      // Why file by file: a note the user added inside a stub folder is theirs, so the folder stays if it is not empty.
-      for (const file of ['SKILL.md', MARKER, CODEX_POLICY]) rmSync(join(dir, file), { force: true })
-      removeIfEmpty(join(dir, 'agents'))
-      removeIfEmpty(dir)
+      removeStub(dir)
     }
     if (!dryRun) {
       removeIfEmpty(root)
@@ -202,12 +209,16 @@ export function summarize(result) {
     const parts = [added > 0 && `${added} new`, placed > added && `${placed - added} updated`].filter(Boolean)
     return parts.length ? ` (${parts.join(', ')})` : ''
   }
+  const removed = result.dryRun ? 'would be removed' : 'removed'
   for (const entry of result.agents) {
     if (entry.status === 'not-installed') lines.push(`${entry.agent}: agent not found, nothing placed`)
     else if (entry.status === 'blocked') lines.push(`${entry.agent}: ${entry.root} is not a folder, nothing placed`)
-    else if ('removed' in entry) lines.push(`${entry.agent}: ${entry.removed} skills ${result.dryRun ? 'would be removed' : 'removed'}`)
-    else if (entry.skipped?.length) lines.push(`${entry.agent}: ${entry.placed} skills${split(entry)}, kept your own ${entry.skipped.join(', ')}`)
-    else lines.push(`${entry.agent}: ${entry.placed} skills${split(entry)}`)
+    else if ('removed' in entry) lines.push(`${entry.agent}: ${entry.removed} skills ${removed}`)
+    else {
+      const orphans = entry.orphans?.length ? `, ${entry.orphans.length} ${removed}` : ''
+      const kept = entry.skipped?.length ? `, kept your own ${entry.skipped.join(', ')}` : ''
+      lines.push(`${entry.agent}: ${entry.placed} skills${split(entry)}${orphans}${kept}`)
+    }
   }
   if (result.keptHome) lines.push('kept the pstack home, which the other agents still read')
   if (result.keptModels) lines.push(`kept your model choices: ${join(result.home, MODELS_FILE)}`)

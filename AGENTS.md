@@ -50,6 +50,7 @@ An install is one full copy of `tree/` in `<home>/.pstack-orca`, plus one stub f
 Invariants to keep when you change the installer:
 
 - **The marker is ownership.** A folder that holds the marker is the installer's. Every other entry, and every link whatever it points at, is the user's: never written, replaced or removed. Entry tests use `lstat` so that a link is never followed.
+- **Install and uninstall remove a stub the same way.** Both call `removeStub`, which deletes only the files install writes and then the folder if it is empty, so a file the user added inside a stub folder stays. Install uses it on a marked folder whose skill left `tree/skills`, because the copy it just replaced no longer has the file that stub points at.
 - **`<home>/.pstack-orca/pstack-models.md` survives.** It holds the user's model choices, written by `setup-pstack`. Reinstall and uninstall work entry by entry over the names in `tree/` so that this file stays byte for byte.
 - **Frontmatter differs per agent, in the stub only.** `tree/` keeps pstack's `disable-model-invocation: true`. Claude Code's stubs for the skills in `CLAUDE_LISTED` drop that line. Codex ignores the flag, so its stub for a flagged skill gets `agents/openai.yaml` with `allow_implicit_invocation: false`.
 - **`doctor.mjs` parses what the installer writes.** It matches the stub sentence ``This is a stub. pstack is installed at `<path>`.`` and keeps its own copy of the marker file name. Change either in `skill-placement.mjs` and change `doctor.mjs` with it.

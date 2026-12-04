@@ -4,7 +4,7 @@ What pstack-orca does for a user, and the end state that proves each part works.
 
 | Feature | Proves |
 | --- | --- |
-| [Install](install.md) | A full copy lands in the pstack home and one stub per skill in each agent that exists |
+| [Install](install.md) | A full copy lands in the pstack home and one stub per skill in each agent that exists, and the stubs of a dropped skill go |
 | [Uninstall](uninstall.md) | Only what install wrote is removed, and the user's model choices stay |
 | [The user's own skills](user-owned-skills.md) | A folder or link the installer did not create is never replaced or removed |
 | [Doctor](doctor.md) | A broken, stale or outdated stub is reported, and nothing is written |
