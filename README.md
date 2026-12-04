@@ -30,7 +30,8 @@ Then, in any agent, run `setup-pstack` once and use `poteto-mode` for work that 
 
 - Orca has no read-only worker. A judge is told not to edit, and the coordinator checks `git status` afterward.
 - An Orca worker ends the coordinator's turn, so `arena`, `swarm` and `interrogate` run across several turns.
-- Tested on Windows only, with Claude Code coordinating and Codex and Antigravity as workers. Not yet tested on macOS or Linux, with Cursor or Grok, or for `setup-pstack` and `poteto-mode`.
+- Tested on Windows with Claude Code coordinating and Codex and Antigravity as workers. Not yet tested there with Cursor or Grok, or for `setup-pstack` and `poteto-mode`.
+- Tested on Linux in part, on 2026-12-04, on Ubuntu with Claude Code 2.1.336: the installer and the doctor on a real home and on scratch homes, and a typed `/interrogate` and `/poteto-mode`, which loaded their stubs in `claude -p`, in the Claude Code TUI inside an Orca terminal, and through stream-json input. Not yet tested on Linux: Codex, Antigravity, Cursor and Grok as agents. Not yet tested on macOS.
 - Skills are manual, as in pstack: type the name. `setup-pstack` is the exception everywhere. In Claude Code, `poteto-mode` and `interrogate` also load when you ask for them in words, so their descriptions sit in the skill list of every session. In Codex and Antigravity the manual skills do not show in the automatic skill list.
 
 ## Updating from the sources

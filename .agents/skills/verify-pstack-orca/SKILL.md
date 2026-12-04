@@ -87,5 +87,5 @@ It refuses any folder it did not create. Remove every scratch home you made, aft
 ## Not covered
 
 - The plugin's commands doing a real install inside Orca: that writes to the real home, so this skill only drives them as a dry run.
-- macOS and Linux. `link` creates a junction, which is a Windows concept; on other systems Node makes a directory symlink instead.
+- macOS. Linux is covered, with one difference: `link` creates a junction, which is a Windows concept, and on other systems Node makes a directory symlink instead.
 - An agent actually loading a stub and following it to the real skill. That needs an agent session, not this harness.
