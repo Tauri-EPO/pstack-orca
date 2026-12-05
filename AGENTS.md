@@ -15,9 +15,10 @@ Run from the repository root.
 | Check an install, read-only | `node scripts/doctor.mjs --home <home>` (exit 1: a broken, stale or outdated stub, or an unreadable marker, exit 2: bad arguments) |
 | Check `tree/` against its sources | `node scripts/build-tree.mjs <cursor/plugins checkout> <mattpocock/skills checkout> --check` |
 | Rebuild `tree/` | The same command without `--check` |
+| Start the plugin as Orca's worker does | `node .agents/skills/verify-pstack-orca/scripts/activate.mjs <scratch home> [install\|status\|uninstall] [--dry-run]` (prints what the plugin logged, the commands it registered, and the command's summary) |
 | Validate the plugin manifest | `orca plugin validate . --json` |
 
-Pass `--home <scratch home>` on every `scripts/place.mjs` run. Without it the script installs into the real home folder of whoever runs it. The plugin commands in a running Orca also act on the real home, so call only `status` or `{"dryRun": true}` there.
+Pass `--home <scratch home>` on every `scripts/place.mjs` run. Without it the script installs into the real home folder of whoever runs it. The plugin commands in a running Orca also act on the real home, so call only `status` or `{"dryRun": true}` there. Loading this folder into a running Orca (`orca plugin dev load`) starts the plugin at once, and a start brings the real home's install to this checkout's `tree/` when that install is from another version: ask the user first.
 
 Before you reproduce a bug or report a change to `skill-placement.mjs`, `main.mjs` or `scripts/` as working, read `.agents/skills/verify-pstack-orca/SKILL.md` and follow it. It holds the proof standard (a printed summary is a claim; a before and after snapshot is proof) and a feature map with the end state that proves each feature.
 
@@ -38,9 +39,9 @@ The repository has three parts: a generator, an installer, and the adapter that 
 
 ### Installer: `tree/` to a home folder
 
-`skill-placement.mjs` holds all placement logic: `install`, `uninstall`, `status`, `summarize`, `agentRoots`, `pstackHome`, `stubFiles`, `stubMarker` and `unreadableMarker`. It has two entry points that return the same summary text:
+`skill-placement.mjs` holds all placement logic: `install`, `uninstall`, `status`, `autoUpdate`, `summarize`, `agentRoots`, `pstackHome`, `stubFiles`, `stubMarker` and `unreadableMarker`. It has two entry points that return the same summary text:
 
-- `main.mjs` is the Orca plugin. It registers each action as the command `pstack.<name>` and as a panel handler. The command ids must match `contributes.commands` in `orca-plugin.json`.
+- `main.mjs` is the Orca plugin. It registers each action as the command `pstack.<name>` and as a panel handler. The command ids must match `contributes.commands` in `orca-plugin.json`. When its worker starts, it then calls `autoUpdate` and logs what that did.
 - `scripts/place.mjs` is the CLI.
 
 `scripts/doctor.mjs` reuses `agentRoots`, `pstackHome`, `stubFiles`, `stubMarker` and `unreadableMarker` and only reads. A stub is outdated when it differs from what `stubFiles` builds from the pstack home that the stub itself names, so a `--home` spelled another way (a link, another drive-letter case) gives the same result.
@@ -59,6 +60,8 @@ Invariants to keep when you change the installer:
 - **Frontmatter differs per agent, in the stub only.** `tree/` keeps pstack's `disable-model-invocation: true`. Claude Code's stubs for the skills in `CLAUDE_LISTED` drop that line. Codex ignores the flag, so its stub for a flagged skill gets `agents/openai.yaml` with `allow_implicit_invocation: false`.
 - **`doctor.mjs` parses what the installer writes.** It matches the stub sentence ``This is a stub. pstack is installed at `<path>`.`` and keeps its own copy of the marker file name, to read the marker's `version`. Which folders are stubs it asks `stubMarker`, with its own reading of `<home>/.pstack-orca/skills`. Change the sentence, the file name, the marker's fields or where the installed skills are listed in `skill-placement.mjs` and change `doctor.mjs` with it. The `setup-pstack` step "Check the install" in `adapter/orca.md` repeats the skills folders of `agentRoots`, the marker file name, its `version` and `skill` fields and the rule for a marker with no `skill`, so a change to any of those also changes that step.
 - **The doctor says to reinstall only for what install fixes.** A broken, stale or outdated stub is a folder `stubMarker` accepts, which install rewrites or removes. Anything install leaves alone is either not reported or reported apart, with its own advice.
+- **The worker's start updates an install and never makes one.** `autoUpdate` installs again when the pstack home has a `VERSION` that differs from `tree/VERSION`, or when a stub's marker records another version, which is what an install stopped halfway leaves. It passes `only: []`, so an agent with no stubs gets none. With no `VERSION` in the pstack home, never installed or uninstalled, it writes nothing. `main.mjs` registers the commands first and catches a failed update, so the user can still run install. A release that changes what the installer writes and leaves `tree/VERSION` alone is not picked up here: the doctor reports those stubs as outdated, and the user runs install.
+- **The status bar item is what starts the worker.** Orca starts a worker by itself, when Orca starts and after each update of the plugin, only for a plugin with `contributes.statusBarItems` or hooks. Any other worker starts when one of its commands runs. Remove the item from `orca-plugin.json` and the automatic update happens only at the user's next pstack command. An update that adds an entry to `contributes` waits for the user to approve the plugin again.
 - **Every agent reads the one copy.** Install replaces `<home>/.pstack-orca` on every run, so it rewrites the stubs of every agent that has any, whatever `--agent` names; `--agent` only limits who gets first stubs. Uninstall removes the copy only when no agent it leaves out still has a stub.
 
 ### Adapter

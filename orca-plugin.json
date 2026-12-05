@@ -8,7 +8,7 @@
   "author": { "name": "Tauri-EPO", "url": "https://github.com/Tauri-EPO" },
   "repository": "https://github.com/Tauri-EPO/pstack-orca",
   "license": "MIT",
-  "engines": { "orca": ">=1.4.246" },
+  "engines": { "orca": ">=1.4.248" },
   "pluginApi": 1,
   "main": "main.mjs",
   "contributes": {
@@ -16,6 +16,9 @@
       { "id": "pstack.install", "title": "pstack: Install or update skills for my agents" },
       { "id": "pstack.status", "title": "pstack: Show where skills are installed" },
       { "id": "pstack.uninstall", "title": "pstack: Remove skills from my agents" }
+    ],
+    "statusBarItems": [
+      { "id": "pstack", "text": "pstack", "tooltip": "pstack: Show where skills are installed", "command": "pstack.status" }
     ]
   }
 }
