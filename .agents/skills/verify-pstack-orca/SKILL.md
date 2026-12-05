@@ -89,6 +89,6 @@ It refuses any folder it did not create. Remove every scratch home you made, aft
 ## Not covered
 
 - The plugin's commands doing a real install inside Orca: that writes to the real home, so this skill only drives them as a dry run.
-- Orca starting the worker by itself, when Orca starts and after `orca plugin update`, and the status bar item on screen. Both need a running Orca with the plugin enabled, and the start acts on the real home.
+- Orca starting the worker by itself, when Orca starts and after `orca plugin update`. It needs a running Orca desktop with the plugin enabled, and the start acts on the real home. Once the user has updated the plugin there, `orca plugin logs <plugin key>` shows the `Updated the installed skills` line, and `orca plugin shot <plugin key> --status-bar --out <file>` saves the status bar with the item. Both only read.
 - macOS.
 - An agent actually loading a stub and following it to the real skill. That needs an agent session, not this harness.
