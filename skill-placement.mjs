@@ -247,6 +247,27 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
   return { home: target, version, dryRun, only, agents }
 }
 
+// What the plugin runs when its worker starts: a reinstall when this tree is not the one installed, or null.
+// Why only with a VERSION in the pstack home: one that was never installed, or was uninstalled, must stay that way.
+// Why the stubs too: an install that stopped halfway leaves the copy at this version and some stubs at the old one.
+// Why `only: []`: no agent gets first stubs that nobody asked for; install still rewrites every agent that has stubs.
+export function autoUpdate({ home = homedir(), tree = TREE } = {}) {
+  home = resolve(home)
+  const target = pstackHome(home)
+  const versionFile = join(target, 'VERSION')
+  if (entryKind(versionFile) !== 'file') return null
+  const version = readFileSync(join(tree, 'VERSION'), 'utf8').trim()
+  const installed = copySkills(target)
+  const behind = ({ skills: root }) =>
+    isFolder(root) &&
+    readdirSync(root).some((name) => {
+      const marker = stubMarker(join(root, name), installed)
+      return marker !== null && marker.version !== version
+    })
+  if (readFileSync(versionFile, 'utf8').trim() === version && !agentRoots(home).some(behind)) return null
+  return install({ home, tree, only: [] })
+}
+
 export function uninstall({ home = homedir(), tree = TREE, dryRun = false, only } = {}) {
   home = resolve(home)
   const target = pstackHome(home)

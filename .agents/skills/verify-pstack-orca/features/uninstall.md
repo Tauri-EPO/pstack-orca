@@ -30,7 +30,7 @@ Proof of a clean round trip: the diff is empty. The home holds the five agent fo
 
 For the model-choices claim, write `<home>/.pstack-orca/pstack-models.md` between install and uninstall. Then the only extra lines in `after.txt` are the `.pstack-orca` folder and that one file, with the same hash it had.
 
-For a copied stub, run `cp -r <home>/.claude/skills/tdd <home>/.claude/skills/tdd-mine` after install and change `tdd-mine/SKILL.md`. Proof: uninstall says `claude: 64 skills removed`, not 65, and the three `tdd-mine` lines are identical in the snapshots before and after.
+For a copied stub, run `cp -r <home>/.claude/skills/tdd <home>/.claude/skills/tdd-mine` after install and change `tdd-mine/SKILL.md`. Proof: uninstall says `claude: 66 skills removed`, not 67, and the three `tdd-mine` lines are identical in the snapshots before and after.
 
 ## Gotchas
 

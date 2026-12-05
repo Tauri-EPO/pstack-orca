@@ -7,6 +7,7 @@
 - Three command-palette entries: install or update, show where skills are installed, remove.
 - The same three as handlers named `install`, `status` and `uninstall`, which accept `{"dryRun": true}`.
 - Each returns the same summary text the CLI prints.
+- A **pstack** item in the status bar, which runs the status command when pressed. It is also what makes Orca start the worker by itself: see [Automatic update](auto-update.md).
 
 ## How to get to it (user POV)
 
@@ -26,6 +27,7 @@ Proof: `validate` reports `"valid": true`; `status` returns one line per agent; 
 
 ## Gotchas
 
+- `orca plugin dev load` starts the worker at once, and the start updates an install in the real home that is from another version. Ask the user before loading.
 - These handlers act on the real home of the Orca host. Only `status` and a dry run are safe to call. A real install or uninstall here changes the user's agents, so ask the user first.
 - Without Orca running, or without the development plugin loaded, `dev request` fails. That is a missing precondition, not a defect in the plugin.
 - A published copy installed from the catalog has the key `tauri-epo.pstack-orca`, not `local.pstack-orca`.
