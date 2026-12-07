@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 // Checks an install without writing: each stub must point at a pstack home that has its skill, carry the installed version,
-// and hold what the installer would write now from the pstack home it names. A marker the installer did not write is reported too.
+// and hold what the installer would write now from the pstack home it names, and the installed Orca adapter must match
+// what this checkout ships. A marker the installer did not write is reported too.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { agentRoots, pstackHome, stubFiles, stubMarker, unreadableMarker } from '../skill-placement.mjs'
 
+const TREE = join(dirname(fileURLToPath(import.meta.url)), '..', 'tree')
+const ADAPTER = join('docs', 'harness', 'orca.md')
 const USAGE = 'Usage: node scripts/doctor.mjs --home <dir>'
 const MARKER = '.pstack-orca.json'
 const SHOWN = 5
@@ -77,6 +81,19 @@ if (!isFolder(home)) fail(`Not a folder: ${home}`)
 const target = pstackHome(home)
 const installed = clean(attempt(() => readFileSync(join(target, 'VERSION'), 'utf8')))
 console.log(`pstack home: ${target} (${installed.split('\n')[0] || 'no VERSION'})`)
+const norm = (text) => (typeof text === 'string' ? text.replace(/\r\n/g, '\n') : undefined)
+let adapterOutdated = false
+if (installed) {
+  const shippedAdapter = norm(attempt(() => readFileSync(join(TREE, ADAPTER), 'utf8')))
+  const installedAdapter = norm(attempt(() => readFileSync(join(target, ADAPTER), 'utf8')))
+  if (installedAdapter === undefined) {
+    adapterOutdated = true
+    console.log('adapter: docs/harness/orca.md is missing')
+  } else if (shippedAdapter !== undefined && installedAdapter !== shippedAdapter) {
+    adapterOutdated = true
+    console.log('adapter: docs/harness/orca.md differs from what this checkout ships')
+  }
+}
 // The names a marker with no `skill` can stand for, as in the installer.
 const copySkills = attempt(() => readdirSync(join(target, 'skills'))) ?? []
 const listed = (names) => names.slice(0, SHOWN).join(', ') + (names.length > SHOWN ? `, +${names.length - SHOWN} more` : '')
@@ -118,5 +135,6 @@ for (const { agent, skills: root, ...shape } of agentRoots(home)) {
   if (strange.length) console.log(`  unreadable marker, ${MARKER} is not one the installer writes: ${listed(strange)}`)
 }
 if (bad) console.log('Run the installer again to fix broken, stale or outdated stubs.')
+if (adapterOutdated) console.log('Run the installer again to update docs/harness/orca.md.')
 if (unreadable) console.log('Check or delete each folder with an unreadable marker. The installer takes it as yours and leaves it alone.')
-if (bad || unreadable) process.exitCode = 1
+if (bad || unreadable || adapterOutdated) process.exitCode = 1
