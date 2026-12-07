@@ -8,18 +8,22 @@ const TREE = join(dirname(fileURLToPath(import.meta.url)), 'tree')
 const MARKER = '.pstack-orca.json'
 const MODELS_FILE = 'pstack-models.md'
 const CODEX_POLICY = 'agents/openai.yaml'
-// Why: pstack keeps every skill but setup-pstack typed-only so its description stays out of every session
-// (cursor/plugins#506). In Claude Code these two also load from the user's words; tree/ keeps pstack's flag.
-const CLAUDE_LISTED = ['poteto-mode', 'interrogate']
+// Why: pstack keeps every skill but setup-pstack typed-only so 59 skill descriptions stay out of every session
+// (cursor/plugins#506). Listing these three in every agent's stubs lets poteto-mode and interrogate load directly from
+// the user's words, and lets poteto-help route any other manual pstack skill by name without bloating the skill list.
+// tree/ keeps pstack's original frontmatter unchanged.
+const LISTED = ['poteto-mode', 'interrogate', 'poteto-help']
+const CATALOG_SKILL = 'poteto-help'
+const MAX_DESCRIPTION = 1024
 
 // Same global skill folders Orca's own skill installer uses for these agents.
 export function agentRoots(home = homedir()) {
   return [
-    { agent: 'claude', agentHome: join(home, '.claude'), skills: join(home, '.claude', 'skills'), listed: CLAUDE_LISTED },
-    { agent: 'codex', agentHome: join(home, '.codex'), skills: join(home, '.agents', 'skills'), codexPolicy: true },
-    { agent: 'antigravity', agentHome: join(home, '.gemini'), skills: join(home, '.gemini', 'config', 'skills') },
-    { agent: 'cursor', agentHome: join(home, '.cursor'), skills: join(home, '.cursor', 'skills') },
-    { agent: 'grok', agentHome: join(home, '.grok'), skills: join(home, '.grok', 'skills') }
+    { agent: 'claude', agentHome: join(home, '.claude'), skills: join(home, '.claude', 'skills'), listed: LISTED },
+    { agent: 'codex', agentHome: join(home, '.codex'), skills: join(home, '.agents', 'skills'), listed: LISTED, codexPolicy: true },
+    { agent: 'antigravity', agentHome: join(home, '.gemini'), skills: join(home, '.gemini', 'config', 'skills'), listed: LISTED },
+    { agent: 'cursor', agentHome: join(home, '.cursor'), skills: join(home, '.cursor', 'skills'), listed: LISTED },
+    { agent: 'grok', agentHome: join(home, '.grok'), skills: join(home, '.grok', 'skills'), listed: LISTED }
   ]
 }
 
@@ -40,6 +44,14 @@ function entryKind(path) {
     return stat.isSymbolicLink() ? 'link' : stat.isDirectory() ? 'dir' : 'file'
   } catch {
     return 'none'
+  }
+}
+
+function isFile(path) {
+  try {
+    return statSync(path).isFile()
+  } catch {
+    return false
   }
 }
 
@@ -135,17 +147,88 @@ function holdsOthers(dir) {
   })
 }
 
-function stub(skill, frontmatter, target, listed) {
-  if (listed) frontmatter = frontmatter.replace(/^disable-model-invocation:.*\n/m, '')
+function manualSkillNames(tree, listed) {
+  const skillsDir = join(tree, 'skills')
+  if (!isFolder(skillsDir)) return []
+  const names = []
+  let hasPrinciple = false
+  for (const name of readdirSync(skillsDir).sort()) {
+    if (listed.includes(name)) continue
+    const file = join(skillsDir, name, 'SKILL.md')
+    if (!isFile(file)) continue
+    const fm = readFileSync(file, 'utf8').match(/^---\r?\n[\s\S]*?\r?\n---/)?.[0]
+    if (!fm || !/^disable-model-invocation:\s*true\s*$/m.test(fm)) continue
+    if (name.startsWith('principle-')) hasPrinciple = true
+    else names.push(name)
+  }
+  if (hasPrinciple) names.push('principle-*')
+  return names
+}
+
+function parseYamlDescription(raw) {
+  const trimmed = raw.trim()
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      return JSON.parse(trimmed)
+    } catch {
+      return trimmed.slice(1, -1)
+    }
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'")) return trimmed.slice(1, -1).replace(/''/g, "'")
+  return trimmed
+}
+
+function formatCatalogSuffix(base, names) {
+  if (!names.length) return ''
+  const lead = ' Also locates manual pstack skills when the user names one: '
+  const full = `${lead}${names.map((name) => `/${name}`).join(', ')}.`
+  if (base.length + full.length <= MAX_DESCRIPTION) return full
+  const kept = []
+  for (let i = 0; i < names.length; i += 1) {
+    const restAfter = names.length - i - 1
+    const tail = restAfter > 0 ? `, and ${restAfter} more.` : '.'
+    const candidate = `${lead}${[...kept, `/${names[i]}`].join(', ')}${tail}`
+    if (base.length + candidate.length > MAX_DESCRIPTION) break
+    kept.push(`/${names[i]}`)
+  }
+  const rest = names.length - kept.length
+  if (!kept.length) return ''
+  return rest > 0 ? `${lead}${kept.join(', ')}, and ${rest} more.` : `${lead}${kept.join(', ')}.`
+}
+
+function appendCatalogToDescription(frontmatter, names) {
+  if (!names.length) return frontmatter
+  const blockMatch = frontmatter.match(/^description:[ \t]*([>|][-+]?)[ \t]*\n((?:[ \t]+.*\n?)+)/m)
+  if (blockMatch) {
+    const base = blockMatch[2].split('\n').map((line) => line.trim()).filter(Boolean).join(' ')
+    const suffix = formatCatalogSuffix(base, names)
+    return suffix ? frontmatter.replace(blockMatch[0], `description: ${JSON.stringify(base + suffix)}\n`) : frontmatter
+  }
+  const lineMatch = frontmatter.match(/^description:[ \t]*(.*)$/m)
+  if (!lineMatch) return frontmatter
+  const base = parseYamlDescription(lineMatch[1])
+  const suffix = formatCatalogSuffix(base, names)
+  return suffix ? frontmatter.replace(lineMatch[0], `description: ${JSON.stringify(base + suffix)}`) : frontmatter
+}
+
+function stub(skill, frontmatter, target, { isListed, catalogNames = [] }) {
+  if (isListed) frontmatter = frontmatter.replace(/^disable-model-invocation:.*\n/m, '')
+  if (isListed && skill === CATALOG_SKILL) frontmatter = appendCatalogToDescription(frontmatter, catalogNames)
   const root = forward(target)
+  const body =
+    isListed && skill === CATALOG_SKILL
+      ? `1. Read \`${root}/docs/harness/orca.md\` once per session.
+2. If the user asked for another pstack skill by name (such as \`/unslop\` or \`/correct\`), read \`${root}/skills/<name>/SKILL.md\` in full and follow it instead.
+3. Otherwise read \`${root}/skills/${skill}/SKILL.md\` in full and follow it. Relative links in that file resolve from its own folder.`
+      : `1. Read \`${root}/docs/harness/orca.md\` once per session.
+2. Read \`${root}/skills/${skill}/SKILL.md\` in full and follow it. Relative links in that file resolve from its own folder.`
   return `${frontmatter}
 
 # ${skill}
 
 This is a stub. pstack is installed at \`${root}\`.
 
-1. Read \`${root}/docs/harness/orca.md\` once per session.
-2. Read \`${root}/skills/${skill}/SKILL.md\` in full and follow it. Relative links in that file resolve from its own folder.
+${body}
 `
 }
 
@@ -155,11 +238,14 @@ export function stubFiles(skill, target, { listed = [], codexPolicy = false } = 
   const source = readFileSync(join(tree, 'skills', skill, 'SKILL.md'), 'utf8')
   const frontmatter = source.match(/^---\r?\n[\s\S]*?\r?\n---/)?.[0]?.replace(/\r\n/g, '\n')
   if (!frontmatter) throw new Error(`skills/${skill}/SKILL.md has no frontmatter`)
+  const isListed = listed.includes(skill)
   // Why: Codex ignores `disable-model-invocation`; its own policy file keeps a manual skill manual.
+  // Listed skills omit that policy too so Codex and agents scanning ~/.agents/skills/ see them consistently.
   // Why the frontmatter alone: a skill may quote that line in its body.
-  const manual = codexPolicy && /^disable-model-invocation:\s*true\s*$/m.test(frontmatter)
+  const manual = codexPolicy && !isListed && /^disable-model-invocation:\s*true\s*$/m.test(frontmatter)
+  const catalogNames = isListed && skill === CATALOG_SKILL ? manualSkillNames(tree, listed) : []
   return {
-    'SKILL.md': stub(skill, frontmatter, target, listed.includes(skill)),
+    'SKILL.md': stub(skill, frontmatter, target, { isListed, catalogNames }),
     [CODEX_POLICY]: manual ? 'policy:\n  allow_implicit_invocation: false\n' : null
   }
 }

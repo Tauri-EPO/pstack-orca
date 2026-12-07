@@ -6,7 +6,7 @@ Copies `tree/` to `<home>/.pstack-orca` and writes one stub folder per skill int
 
 - Only agents whose home folder exists get stubs. The summary line for the others says `agent not found, nothing placed`.
 - Each stub folder holds `SKILL.md` and `.pstack-orca.json`. The marker records the installed version and the skill's name: `{"version": "...", "skill": "tdd"}`. For Codex, a skill marked `disable-model-invocation: true` also gets `agents/openai.yaml`.
-- Claude Code's stubs for `poteto-mode` and `interrogate` have no `disable-model-invocation` line, while every other stub keeps its source's frontmatter. Codex still gets `agents/openai.yaml` for both.
+- Every agent's stubs for `poteto-mode`, `interrogate` and `poteto-help` drop `disable-model-invocation: true` (and Codex omits `agents/openai.yaml` for them), while every other manual stub keeps its source's frontmatter and Codex's `agents/openai.yaml`. `poteto-help`'s stub also appends the remaining manual skill names to its `description` and directs the agent to `<pstack>/skills/<name>/SKILL.md` when the user names another pstack skill.
 - Each stub names the pstack home by absolute path, with forward slashes.
 - Reinstalling replaces the copy and the stubs, and leaves `<home>/.pstack-orca/pstack-models.md` byte for byte as it was.
 - The summary splits each agent's count into stubs it had no folder for and stubs it rewrote: `66 skills (66 new)`, `66 skills (66 updated)` or `66 skills (1 new, 65 updated)`.
@@ -33,7 +33,7 @@ Proof of a working install: the summary says `claude: 66 skills (66 new)` and `c
 
 For the reinstall claim, write any text to `<home>/.pstack-orca/pstack-models.md`, install again, and compare that file's line in the two snapshots. The second summary says `(66 updated)`.
 
-For a dropped skill, copy the repository to a temporary folder and delete one skill folder, such as `tdd`, from the copy's `tree/skills`. Install from the real checkout, snapshot, install from the copy and snapshot again. Proof: both agents' lines say `65 skills (65 updated), 1 removed`; the diff has only the lines of each agent's `tdd` stub folder and of `.pstack-orca/skills/tdd`, all removed; and the doctor exits 0. Never delete the skill from this repository's `tree/`.
+For a dropped skill, copy the repository to a temporary folder and delete one skill folder, such as `tdd`, from the copy's `tree/skills`. Install from the real checkout, snapshot, install from the copy and snapshot again. Proof: both agents' lines say `65 skills (65 updated), 1 removed`; the diff has only the removed lines of each agent's `tdd` stub folder and of `.pstack-orca/skills/tdd`, plus each agent's updated `poteto-help/SKILL.md` (which no longer lists `/tdd`); and the doctor exits 0. Never delete the skill from this repository's `tree/`.
 
 Three variations, each made between the two installs. Copy a stub folder under another name (`cp -r tdd tdd-mine`) and change its `SKILL.md`: its snapshot lines are identical afterward. Add a file to one agent's `tdd` stub folder: that line says `kept tdd folder, which holds your own files` and the snapshot keeps the folder and the file alone. Take write permission from one agent's `tdd` stub folder (`chmod a-w`): that line says `kept tdd, could not remove it`, the other agents' lines say `1 removed`, and the exit code is 0. Give the permission back and install from the copy again: that agent's line now says `1 removed`, the snapshot has lost its `tdd` folder and the doctor exits 0.
 
