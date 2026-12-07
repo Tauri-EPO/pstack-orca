@@ -4,7 +4,7 @@ When Orca starts the plugin's worker, `main.mjs` calls `autoUpdate`, which insta
 
 ## Sub-features
 
-- An install from another version is brought to this one, for the agents that already have stubs.
+- An install from another version, or with an older `docs/harness/orca.md`, is brought to this one, for the agents that already have stubs.
 - An agent with no stubs gets none, even when its home folder exists.
 - A home with no install, or one that was uninstalled, is left as it is.
 - An install stopped halfway (the copy at this version, some stubs at the old one) is finished.
@@ -36,6 +36,6 @@ Proof, each with a snapshot before and after the start:
 ## Gotchas
 
 - The summary of an automatic update ends each agent's line with `updated because it already had stubs`. That is the `only: []` it runs with, not a `--agent` someone passed.
-- It compares versions, not stub text. A change to what the installer writes that leaves `tree/VERSION` alone shows as `outdated` in the doctor and waits for a manual install.
+- It compares `VERSION`, stub markers, and `docs/harness/orca.md`, not stub text. A change to stub text alone that leaves both `tree/VERSION` and `tree/docs/harness/orca.md` untouched shows as `outdated` in the doctor and waits for a manual install.
 - A dry-run command after the start writes nothing, but the start before it may have: snapshot before the start, not between the two.
 - Orca starting the worker by itself is not driven here. See "Not covered" in [the skill](../SKILL.md).

@@ -34,6 +34,7 @@ test('adapter/orca.md uses native orca agent models discovery and Antigravity --
   assert.ok(adapter.includes('orca agent models --agent <agent> --json'))
   assert.ok(adapter.includes('antigravity gemini-4-neon xhigh'))
   assert.ok(adapter.includes('--agent antigravity --model gemini-4-neon --effort xhigh'))
+  assert.ok(adapter.includes('--agent antigravity --model gemini-<version>-<name> --effort <effort>'))
 
   assert.doesNotMatch(adapter, /Orca has no command that lists models/i)
   assert.doesNotMatch(adapter, /Antigravity model ids carry their effort/i)

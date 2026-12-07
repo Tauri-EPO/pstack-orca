@@ -198,17 +198,32 @@ function formatCatalogSuffix(base, names) {
 
 function appendCatalogToDescription(frontmatter, names) {
   if (!names.length) return frontmatter
-  const blockMatch = frontmatter.match(/^description:[ \t]*([>|][-+]?)[ \t]*\n((?:[ \t]+.*\n?)+)/m)
-  if (blockMatch) {
-    const base = blockMatch[2].split('\n').map((line) => line.trim()).filter(Boolean).join(' ')
-    const suffix = formatCatalogSuffix(base, names)
-    return suffix ? frontmatter.replace(blockMatch[0], `description: ${JSON.stringify(base + suffix)}\n`) : frontmatter
+  const lines = frontmatter.split('\n')
+  const start = lines.findIndex((line) => /^description:[ \t]*/.test(line))
+  if (start === -1) return frontmatter
+  const rawValue = lines[start].replace(/^description:[ \t]*/, '')
+  let end = start + 1
+  let base
+  if (/^[>|][-+]?[ \t]*$/.test(rawValue)) {
+    const parts = []
+    while (end < lines.length && (/^[ \t]+/.test(lines[end]) || /^[ \t]*$/.test(lines[end]))) {
+      const trimmed = lines[end].trim()
+      if (trimmed) parts.push(trimmed)
+      end += 1
+    }
+    base = parts.join(' ')
+  } else {
+    const parts = [rawValue.trim()]
+    while (end < lines.length && /^[ \t]+\S/.test(lines[end])) {
+      parts.push(lines[end].trim())
+      end += 1
+    }
+    base = parts.length > 1 ? parts.filter(Boolean).join(' ') : parseYamlDescription(rawValue)
   }
-  const lineMatch = frontmatter.match(/^description:[ \t]*(.*)$/m)
-  if (!lineMatch) return frontmatter
-  const base = parseYamlDescription(lineMatch[1])
   const suffix = formatCatalogSuffix(base, names)
-  return suffix ? frontmatter.replace(lineMatch[0], `description: ${JSON.stringify(base + suffix)}`) : frontmatter
+  if (!suffix) return frontmatter
+  lines.splice(start, end - start, `description: ${JSON.stringify(base + suffix)}`)
+  return lines.join('\n')
 }
 
 function stub(skill, frontmatter, target, { isListed, catalogNames = [] }) {
@@ -335,7 +350,8 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
 
 // What the plugin runs when its worker starts: a reinstall when this tree is not the one installed, or null.
 // Why only with a VERSION in the pstack home: one that was never installed, or was uninstalled, must stay that way.
-// Why the stubs too: an install that stopped halfway leaves the copy at this version and some stubs at the old one.
+// Why the stubs and adapter too: an install that stopped halfway leaves stubs at the old version, and a plugin release
+// that updates adapter/orca.md without bumping upstream tree/VERSION still needs to update existing installs.
 // Why `only: []`: no agent gets first stubs that nobody asked for; install still rewrites every agent that has stubs.
 export function autoUpdate({ home = homedir(), tree = TREE } = {}) {
   home = resolve(home)
@@ -350,7 +366,12 @@ export function autoUpdate({ home = homedir(), tree = TREE } = {}) {
       const marker = stubMarker(join(root, name), installed)
       return marker !== null && marker.version !== version
     })
-  if (readFileSync(versionFile, 'utf8').trim() === version && !agentRoots(home).some(behind)) return null
+  const adapterRel = join('docs', 'harness', 'orca.md')
+  const norm = (text) => text.replace(/\r\n/g, '\n')
+  const shippedAdapter = isFile(join(tree, adapterRel)) ? norm(readFileSync(join(tree, adapterRel), 'utf8')) : null
+  const installedAdapter = isFile(join(target, adapterRel)) ? norm(readFileSync(join(target, adapterRel), 'utf8')) : null
+  const adapterBehind = shippedAdapter !== null && installedAdapter !== shippedAdapter
+  if (readFileSync(versionFile, 'utf8').trim() === version && !adapterBehind && !agentRoots(home).some(behind)) return null
   return install({ home, tree, only: [] })
 }
 

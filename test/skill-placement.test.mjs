@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { agentRoots, install, pstackHome, status, stubFiles, uninstall } from '../skill-placement.mjs'
+import { agentRoots, autoUpdate, install, pstackHome, status, stubFiles, uninstall } from '../skill-placement.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const TREE = join(ROOT, 'tree')
@@ -35,21 +35,36 @@ function extractFrontmatter(markdown) {
   return match[1]
 }
 
-test('listed entrypoints are visible across all five agents while remaining manual skills stay manual', () => {
+function classifyTreeSkills(tree = TREE) {
+  const listed = new Set(['poteto-mode', 'interrogate', 'poteto-help'])
+  const all = readdirSync(join(tree, 'skills')).sort()
+  const manual = []
+  const alwaysListed = []
+  for (const name of all) {
+    const fm = extractFrontmatter(readFileSync(join(tree, 'skills', name, 'SKILL.md'), 'utf8'))
+    if (/^disable-model-invocation:\s*true\s*$/m.test(fm)) {
+      if (!listed.has(name)) manual.push(name)
+    } else {
+      alwaysListed.push(name)
+    }
+  }
+  return { all, listed: [...listed], manual, alwaysListed }
+}
+
+test('exactly the three listed entrypoints are visible across all five agents and all remaining manual skills stay manual', () => {
   const home = makeScratchHome()
   try {
+    const { all, listed, manual, alwaysListed } = classifyTreeSkills()
+    assert.ok(manual.length >= 50, `expected >= 50 remaining manual skills, got ${manual.length}`)
+    assert.ok(manual.includes('arena') && manual.includes('swarm') && manual.includes('why'))
+
     const res = install({ home })
-    const totalSkills = readdirSync(join(TREE, 'skills')).length
     assert.equal(res.agents.length, 5)
     for (const agent of res.agents) {
       assert.equal(agent.status, 'ok')
-      assert.equal(agent.placed, totalSkills)
-      assert.equal(agent.added, totalSkills)
+      assert.equal(agent.placed, all.length)
+      assert.equal(agent.added, all.length)
     }
-
-    const listed = ['poteto-mode', 'interrogate', 'poteto-help']
-    const sampleManual = ['unslop', 'correct', 'benchmark-checklist', 'maintain-formal-verification-skill', 'tdd', 'principle-prove-it-works']
-    const sampleAlwaysListed = ['setup-pstack', 'deslop', 'grilling']
 
     for (const { agent, skills: root } of agentRoots(home)) {
       for (const name of listed) {
@@ -63,7 +78,7 @@ test('listed entrypoints are visible across all five agents while remaining manu
         )
       }
 
-      for (const name of sampleManual) {
+      for (const name of manual) {
         const stubMd = readFileSync(join(root, name, 'SKILL.md'), 'utf8')
         const fm = extractFrontmatter(stubMd)
         assert.match(fm, /^disable-model-invocation:\s*true\s*$/m, `${agent}/${name} must remain manual`)
@@ -71,7 +86,7 @@ test('listed entrypoints are visible across all five agents while remaining manu
         assert.equal(hasPolicy, agent === 'codex', `${agent}/${name} Codex policy presence`)
       }
 
-      for (const name of sampleAlwaysListed) {
+      for (const name of alwaysListed) {
         const stubMd = readFileSync(join(root, name, 'SKILL.md'), 'utf8')
         const fm = extractFrontmatter(stubMd)
         assert.doesNotMatch(fm, /^disable-model-invocation:/m, `${agent}/${name} stays auto-listed`)
@@ -94,9 +109,10 @@ test('listed entrypoints are visible across all five agents while remaining manu
   }
 })
 
-test('poteto-help stub acts as compact routing catalog for remaining manual skills under 1024 chars', () => {
+test('poteto-help stub acts as compact routing catalog for remaining manual skills alone under 1024 chars', () => {
   const home = makeScratchHome(['antigravity', 'codex'])
   try {
+    const { listed, manual, alwaysListed } = classifyTreeSkills()
     install({ home })
     const target = pstackHome(home).split('\\').join('/')
     for (const root of [join(home, '.gemini', 'config', 'skills'), join(home, '.agents', 'skills')]) {
@@ -106,18 +122,68 @@ test('poteto-help stub acts as compact routing catalog for remaining manual skil
       assert.ok(descMatch, 'poteto-help stub description must be valid double-quoted YAML')
       const desc = JSON.parse(descMatch[1])
       assert.ok(desc.length <= 1024, `description length ${desc.length} exceeds 1024-char Agent Skills limit`)
-      for (const skill of ['/unslop', '/correct', '/benchmark-checklist', '/maintain-formal-verification-skill', '/tdd', '/principle-*']) {
-        assert.ok(desc.includes(skill), `poteto-help description should name ${skill}`)
-      }
+
       const tail = desc.split('Also locates manual pstack skills when the user names one: ')[1] ?? ''
-      assert.ok(!tail.includes('/poteto-mode'), 'poteto-mode is directly listed, not duplicated in manual tail')
-      assert.ok(!tail.includes('/interrogate'), 'interrogate is directly listed, not duplicated in manual tail')
-      assert.ok(!tail.includes('/poteto-help'), 'poteto-help is directly listed, not duplicated in manual tail')
+      assert.ok(tail.length > 0, 'expected manual skill catalog suffix')
+      const tailItems = new Set(tail.replace(/\.$/, '').split(', '))
+
+      for (const name of manual.filter((n) => !n.startsWith('principle-'))) {
+        assert.ok(tailItems.has(`/${name}`), `poteto-help catalog should list /${name}`)
+      }
+      assert.ok(tailItems.has('/principle-*'), 'poteto-help catalog should include /principle-*')
+
+      for (const name of [...listed, ...alwaysListed]) {
+        assert.ok(!tailItems.has(`/${name}`), `poteto-help catalog must not list non-manual or already-listed /${name}`)
+      }
+
       assert.ok(md.includes(`This is a stub. pstack is installed at \`${target}\`.`))
       assert.ok(md.includes(`\`${target}/skills/<name>/SKILL.md\``))
     }
   } finally {
     rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('poteto-help description preserves $-patterns and emits valid YAML for block scalars with blank lines and multiline plain scalars', () => {
+  const cases = [
+    {
+      name: 'dollar-patterns',
+      frontmatter: 'name: poteto-help\ndescription: Save $$ and $& on $1 tokens.\ndisable-model-invocation: true',
+      expectedBase: 'Save $$ and $& on $1 tokens.'
+    },
+    {
+      name: 'block-scalar-with-blank-line',
+      frontmatter: 'name: poteto-help\ndescription: >\n  Helps pick a pstack skill.\n\n  Type /poteto-help with a question.\ndisable-model-invocation: true',
+      expectedBase: 'Helps pick a pstack skill. Type /poteto-help with a question.'
+    },
+    {
+      name: 'multiline-plain-scalar',
+      frontmatter: 'name: poteto-help\ndescription: Helps pick a pstack skill\n  and playbook.\ndisable-model-invocation: true',
+      expectedBase: 'Helps pick a pstack skill and playbook.'
+    }
+  ]
+
+  for (const { name, frontmatter, expectedBase } of cases) {
+    const fakeTree = mkdtempSync(join(tmpdir(), `pstack-orca-yaml-${name}-`))
+    try {
+      mkdirSync(join(fakeTree, 'skills', 'poteto-help'), { recursive: true })
+      mkdirSync(join(fakeTree, 'skills', 'tdd'), { recursive: true })
+      writeFileSync(join(fakeTree, 'skills', 'poteto-help', 'SKILL.md'), `---\n${frontmatter}\n---\n\n# Poteto help\n`)
+      writeFileSync(join(fakeTree, 'skills', 'tdd', 'SKILL.md'), '---\nname: tdd\ndescription: TDD\ndisable-model-invocation: true\n---\n\n# tdd\n')
+
+      const files = stubFiles('poteto-help', '/tmp/fake-pstack', { listed: ['poteto-help'] }, fakeTree)
+      const fm = extractFrontmatter(files['SKILL.md'])
+      const fmLines = fm.split('\n')
+      assert.deepEqual(
+        fmLines.map((line) => line.split(':')[0]),
+        ['name', 'description'],
+        `${name}: frontmatter must have no orphaned indented lines`
+      )
+      const desc = JSON.parse(fmLines[1].slice('description: '.length))
+      assert.equal(desc, `${expectedBase} Also locates manual pstack skills when the user names one: /tdd.`)
+    } finally {
+      rmSync(fakeTree, { recursive: true, force: true })
+    }
   }
 })
 
@@ -153,8 +219,6 @@ test('upgrade from legacy stubs removes stale Codex openai.yaml on listed skills
   const home = makeScratchHome(['antigravity', 'codex'])
   try {
     install({ home })
-    // Simulate a pre-fix install: antigravity had disable-model-invocation: true on poteto-mode,
-    // and codex had agents/openai.yaml on poteto-mode and interrogate.
     const agStub = join(home, '.gemini', 'config', 'skills', 'poteto-mode', 'SKILL.md')
     writeFileSync(agStub, readFileSync(agStub, 'utf8').replace('icon: crown', 'disable-model-invocation: true\nicon: crown'))
     const codexPolicyDir = join(home, '.agents', 'skills', 'poteto-mode', 'agents')
@@ -174,6 +238,68 @@ test('upgrade from legacy stubs removes stale Codex openai.yaml on listed skills
 
     const after = runDoctor(home)
     assert.equal(after.code, 0, after.stdout)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('doctor flags missing or outdated installed docs/harness/orca.md even when stubs match', () => {
+  const home = makeScratchHome(['antigravity'])
+  try {
+    install({ home })
+    const installedAdapter = join(pstackHome(home), 'docs', 'harness', 'orca.md')
+
+    writeFileSync(installedAdapter, 'stale adapter content\n')
+    const drifted = runDoctor(home)
+    assert.equal(drifted.code, 1)
+    assert.match(drifted.stdout, /adapter: docs\/harness\/orca\.md differs from what this checkout ships/)
+    assert.match(drifted.stdout, /Run the installer again to update docs\/harness\/orca\.md\./)
+
+    rmSync(installedAdapter)
+    const missing = runDoctor(home)
+    assert.equal(missing.code, 1)
+    assert.match(missing.stdout, /adapter: docs\/harness\/orca\.md is missing/)
+
+    install({ home })
+    const fixed = runDoctor(home)
+    assert.equal(fixed.code, 0, fixed.stdout)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+test('autoUpdate updates older VERSION or stale adapter for existing agents alone and writes nothing otherwise', () => {
+  const home = makeScratchHome(['claude', 'codex', 'antigravity'])
+  try {
+    // Never installed: must return null and write nothing
+    assert.equal(autoUpdate({ home }), null)
+    assert.equal(existsSync(pstackHome(home)), false)
+
+    // Install for antigravity alone; claude and codex have no stubs
+    install({ home, only: ['antigravity'] })
+    assert.equal(autoUpdate({ home }), null, 'up-to-date install must not reinstall')
+
+    // Case 1: same VERSION, stale adapter + legacy stub (simulates v0.3.0 -> PR #15 upgrade)
+    const installedAdapter = join(pstackHome(home), 'docs', 'harness', 'orca.md')
+    const agPoteto = join(home, '.gemini', 'config', 'skills', 'poteto-mode', 'SKILL.md')
+    writeFileSync(installedAdapter, 'old v0.3.0 adapter\n')
+    writeFileSync(agPoteto, readFileSync(agPoteto, 'utf8').replace('icon: crown', 'disable-model-invocation: true\nicon: crown'))
+
+    const adapterRes = autoUpdate({ home })
+    assert.ok(adapterRes, 'autoUpdate must trigger when installed docs/harness/orca.md differs')
+    assert.deepEqual(adapterRes.agents.map((a) => a.agent), ['antigravity'], 'only agents with existing stubs get updated')
+    assert.equal(existsSync(join(home, '.claude', 'skills')), false, 'must not give first stubs to claude')
+    assert.equal(existsSync(join(home, '.agents', 'skills')), false, 'must not give first stubs to codex')
+    assert.doesNotMatch(readFileSync(agPoteto, 'utf8'), /^disable-model-invocation:/m)
+    assert.equal(runDoctor(home).code, 0)
+
+    // Case 2: older VERSION file
+    writeFileSync(join(pstackHome(home), 'VERSION'), 'pstack 0.15.46\n')
+    const versionRes = autoUpdate({ home })
+    assert.ok(versionRes, 'autoUpdate must trigger when installed VERSION differs')
+    assert.deepEqual(versionRes.agents.map((a) => a.agent), ['antigravity'])
+    assert.equal(existsSync(join(home, '.claude', 'skills')), false)
+    assert.equal(runDoctor(home).code, 0)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
