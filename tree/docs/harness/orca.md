@@ -1,6 +1,6 @@
 # pstack in Orca
 
-pstack skills use Cursor names. In an agent running inside Orca (Claude Code, Codex, Antigravity, Cursor, Grok, or any other), read this file once per session, then map each Cursor name in a skill with the tables below. `<pstack>` means the folder that holds `skills/` and `docs/`, which is the folder two levels above this file. If a Cursor field has no row, drop it and say so. Never pass a flag or value that the tool or the `orca` CLI rejects.
+pstack skills use Cursor names. In an agent running inside Orca (Claude Code, Codex, Antigravity, Cursor, Grok, or any other), read this file once per session, then map each Cursor name in a skill with the tables below. `<pstack>` means the folder that holds `skills/` and `docs/`, which is the folder two levels above this file. In every command below, use the Orca executable resolved by the bundled `orca-cli` or `orchestration` skill: `$ORCA_CLI_COMMAND` when set, `orca-dev` in a dev checkout, `orca-ide` on Linux outside an Orca terminal, or `orca` otherwise. If a Cursor field has no row, drop it and say so. Never pass a flag or value that the tool or the `orca` CLI rejects.
 
 ## The one rule
 
@@ -14,7 +14,7 @@ Work that another agent hands back goes to an Orca worker. Searching and reading
 
 | Cursor | Orca |
 | --- | --- |
-| `Task` that produces an artifact | `orca orchestration worker-start --spec-file <file> --agent <agent> [--model <id> --effort <level>] --worktree <current or new-child>`. Write the brief to a file first, so quotes need no escaping. |
+| `Task` that produces an artifact | `orca orchestration worker-start --environment local --spec-file <file> --agent <agent> [--model <id> --effort <level>] --worktree <current or new-child>`. Write the brief to a file first, so quotes need no escaping. |
 | `Task` that only searches or reads | Your own subagent tool, or do it yourself. See the one rule. |
 | `AskQuestion` | Your agent's own question tool. With none, ask in plain text. |
 | Open a todolist, or copy steps into the todolist tool | Your agent's own todo tool. With none, keep the list in your reply and update it at each phase. |
@@ -22,17 +22,17 @@ Work that another agent hands back goes to an Orca worker. Searching and reading
 | The **create-skill** skill, Cursor's built-in for authoring a `SKILL.md` | Read `<pstack>/skills/writing-for-agents/SKILL.md` and follow it. It ships with this install. |
 | `/deslop` from the `cursor-team-kit` plugin | Read `<pstack>/skills/deslop/SKILL.md` and follow it. It ships with this install. |
 | `control-ui` from `cursor-team-kit`, "the control skill" for a web, IDE or Electron surface | The project's own verification skill first: a skill named `verify-<app>` in the repository's skills folders. With none, Orca's built-in browser through the bundled **orca-cli** skill for a web page, and the bundled **orca-computer-use** skill for a native window. Say which one you used. |
-| `control-cli` from `cursor-team-kit`, "the control skill" for a CLI or TUI | The project's own verification skill first. With none, an Orca terminal through the bundled **orca-cli** skill: create it with the command under test, send one input at a time, wait for it to go idle, and read the screen. Do not use `tmux`. |
+| `control-cli` from `cursor-team-kit`, "the control skill" for a CLI or TUI | The project's own verification skill first. With none, an Orca terminal through the bundled **orca-cli** skill: create it with the command under test, send one input at a time, wait with `--for exit` (or `--for tui-idle` for a TUI) and `--timeout-ms`, then read with `terminal read` (add `--screen` for a TUI). Do not use `tmux`. |
 | Cursor's `/loop` command | Your agent's own loop command if it has one, such as `/loop` in Claude Code. Otherwise say so, do as much as one turn allows, and tell the user what to send to continue. |
 
 ## Workers end your turn
 
 A Cursor `Task` returns in the same turn. An Orca worker does not. Each phase that fans out becomes two turns:
 
-1. When a phase starts more than one worker, create the Run first with `orca orchestration run-create --objective "<goal>"` and pass `--run <run_id>` to each start, so they share one Run. Start every worker of the phase from one shell command, at most four at once, then end your turn. Say which phase is waiting and on which workers.
+1. When a phase starts more than one worker, create the Run first with `orca orchestration run-create --environment local --objective "<goal>"` and pass `--run <run_id>` to each start, so they share one Run. Start independent workers from one shell command using the orchestration skill's `references/parallel-start.md`, up to about 4 at once, then end your turn. Say which phase is waiting and on which workers.
 2. Orca wakes you with each `worker_done`. When every worker of the phase has settled, go on to the next phase. Start the rest of a larger group as earlier workers return.
 
-A `worker_done` message is a summary. When a step needs the exact command a worker ran and what it printed, read `orca orchestration worker-read --dispatch <dispatch_id> --source transcript`.
+A `worker_done` message is a summary. When a step needs the exact command a worker ran and what it printed, read `orca orchestration worker-read --dispatch <dispatch_id> --source auto` (it reads the transcript when available and falls back to labeled terminal output).
 
 Never poll, sleep, or watch a worker's terminal. If a worker stops without `worker_done`, follow the orchestration skill's recovery reference. Proceed with N-1 only where the skill allows a dropout, and say so.
 
@@ -47,7 +47,7 @@ Never poll, sleep, or watch a worker's terminal. If a worker stops without `work
 | `readonly: true` on a searcher | Yours. See the one rule. |
 | `readonly: true` on a judge or reviewer | A worker. Orca has no read-only worker, so the spec says "Do not edit, create, or delete files", and you run `git status` in its worktree when it reports. Report any change it made. |
 | `readonly: false` | A worker. |
-| `environment: "cloud"`, or "its own worktree" | `--worktree new-child --name <short-name>`. Name the branch or commit the worker starts from with `--base-branch`. |
+| `environment: "cloud"`, or "its own worktree" | `--worktree new-child --name <short-name>`. Name the branch or commit the worker starts from with `--base-branch`. `new-child` creates Git worktrees only; folder projects stay in `--worktree current`, and multi-repo folder workspaces also pass `--repo <selector>`. |
 | `environment: "local"` | `--worktree current`. |
 | `cloud_base_branch: <b>` | `--base-branch <b>` with `--worktree new-child`. |
 | `run_in_background: true` | Omit. Every worker runs in the background. |
@@ -69,9 +69,9 @@ A role names an Orca agent, then optionally a model and an effort: `<agent> [<mo
 | A `gemini-<version>-<name>-<effort>` slug (such as `gemini-4-neon-xhigh`) with no line in the file | `--agent antigravity --model gemini-<version>-<name> --effort <effort>` (so `gemini-4-neon-xhigh` becomes `antigravity gemini-4-neon xhigh`; fall back to `--agent antigravity` with no `--model` if the slug has no effort suffix or is not in `orca agent models`). |
 | A `gpt-*` slug with no line in the file | `--agent codex` with no `--model`. |
 | A `grok-*` slug with no line in the file | `--agent grok` with no `--model`. |
-| "Never from the parent's vendor", "another model family" | Another Orca agent than the one you are running as. Claude Code is Anthropic, Codex is OpenAI, Antigravity is Google, Grok is xAI. A Cursor worker's vendor is the vendor of its model. |
+| "Never from the parent's vendor", "another model family" | Another Orca agent or model vendor than the one you are running as. Claude Code is Anthropic, Codex is OpenAI, Grok is xAI. For Antigravity and Cursor, the vendor is the vendor of the model the worker runs (for example Google for `gemini-*` and Anthropic for `claude-*`). |
 | A judge or reviewer of several candidates | Prefer an agent that produced none of the candidates, and that is not the agent you are running as. With Claude, Codex and Antigravity available and candidates from two of them, the third judges. When every available agent has a candidate in the race, say that the judge shares a vendor with one, and weigh its pick with that in mind. |
-| "If the Task tool rejects a slug" | If `worker-start` fails with `agent_readiness`, that agent's CLI is missing or not signed in. Drop the seat, keep at least two runners where the skill asks for it, and say so. Do not rerun the same command. |
+| "If the Task tool rejects a slug" | If `worker-start` fails, inspect `failedStage` and follow the orchestration skill's `references/recovery-and-cleanup.md` (including `worker-release` if a failed start left a live terminal). When `agent_readiness` shows an agent's CLI is missing or not signed in, or the agent rejects a model, drop the seat or fall back to an available model from `orca agent models --agent <agent> --json`, keep at least two runners where the skill asks for it, and say so. Do not rerun the same command. |
 
 ## setup-pstack
 
@@ -82,17 +82,17 @@ A role names an Orca agent, then optionally a model and an effort: `<agent> [<mo
 - Panels. Follow the judge row of the Models table: order `arena cross-judge pool` so that its first entry is an agent with no entry in `arena runners`.
 - Defaults. Map each default slug with the Models table, keeping only ids and efforts present in `orca agent models --agent <agent> --json` (so `gemini-4-neon-xhigh` maps to `antigravity gemini-4-neon xhigh` when `gemini-4-neon` lists `xhigh`).
 - Budget. The effort is the last token of a three-token value (`<agent> <model> <effort>`). Clamp or step it within the model's `efforts` list from `orca agent models` (never above `xhigh`). A two-token value (for a model with no `efforts`) or a value with the agent alone has no effort, so the budget step leaves it as it is. If an existing `pstack-models.md` still holds an older two-token Antigravity id with an effort suffix such as `antigravity gemini-4-neon-xhigh`, rewrite it to the three-token form (`antigravity gemini-4-neon <effort>`) using the catalog id.
-- Write. Write `<pstack>/pstack-models.md` with no frontmatter, then the comment lines, the `# budget` line, and one line per role. Overwrite the whole file. Reinstalling pstack keeps this file.
+- Write. Write `<pstack>/pstack-models.md` with no frontmatter, then the comment lines, the `# defaults: 3` line, the `# budget` line, and one line per role. Overwrite the whole file. Reinstalling pstack keeps this file.
 
 ## Paths
 
 | Cursor | Orca |
 | --- | --- |
-| `.cursor/skills/`, `~/.cursor/skills/` | The skills folder of the agent you are running as. `orca skills installed` lists every folder Orca found. |
+| `.cursor/skills/`, `~/.cursor/skills/` | The skills folder of the agent you are running as. `orca skills installed --json` lists the skills Orca discovered across agents with each skill's source label. |
 | `~/.cursor/plugins/`, `.cursor-plugin/plugin.json` | `<pstack>`. Its `VERSION` file names the pstack version and the upstream commit. |
 | `.cursor/rules/*.mdc`, always-applied rules | The instruction file your agent loads, such as `AGENTS.md` or `CLAUDE.md`. The model file is the exception. See Models. |
 | `https://github.com/cursor/plugins/blob/main/pstack/<path>` | `<pstack>/<path>` when that file exists. Read the local copy and never fetch it. Give the user the URL when they need a link. |
-| Transcripts in `~/.cursor/projects/<slug>/agent-transcripts/` | For a worker, `orca orchestration worker-read --source transcript`. For your own history, your agent's own transcript folder if you know it. Otherwise skip the step with the line below. |
+| Transcripts in `~/.cursor/projects/<slug>/agent-transcripts/` | For a worker, `orca orchestration worker-read --dispatch <dispatch_id> --source auto`. For another Orca chat or terminal agent, `orca agent read <orca_session_id> --json`. To search across past sessions, check `orca search --index-status --json` and use `orca search "<query>" --json` when enabled. Otherwise check your agent's own transcript folder if you know it, or skip the step with the line below. |
 
 ## Cursor-only features
 
@@ -110,14 +110,14 @@ Orca has no Cursor Automations, Bugbot, Cursor cloud agents, or built-in PR tool
 Each `--worktree new-child` or `new-top-level` start leaves a worktree and a branch behind. Removing them is part of finishing, not a favour.
 
 1. Clean up when the Run has settled and its result is safe: merged, cherry-picked, or reported to the user who then said what to keep.
-2. Remove only worktrees this Run created. `orca orchestration worker-list --run <run_id>` names them.
-3. Remove child worktrees before their parent, each with `orca worktree rm --worktree "path:<path>" --delete-branch`. Orca stops the sessions in it and keeps any branch whose commits it cannot prove are merged.
+2. Remove only worktrees this Run created. `orca orchestration worker-list --environment local --run <run_id>` names them.
+3. Remove child worktrees before their parent, each with `orca worktree rm --worktree "id:<repoId>::<path>" --delete-branch` (or `"path:<path>"` when unique). Orca stops the sessions in it and keeps any branch whose commits it cannot prove are merged.
 4. Never use `git worktree remove`, `rm -rf`, or `--force` for this. A removal Orca refuses is a decision for the user: name the worktree and the reason.
 5. End your reply with the worktrees removed and every branch Orca kept, with the commit each one holds.
 
 | Cursor | Orca |
 | --- | --- |
-| The Worktree cleanup playbook: `git worktree list`, `git worktree remove --force <path>` | `orca worktree list --json` and `orca worktree rm`, with the same gates: a pinned or active chat wins, and uncommitted work needs the user's decision first. |
+| The Worktree cleanup playbook: `git worktree list`, `git worktree remove --force <path>` | `orca worktree list --json` for worktrees, `orca worktree ps --json` (or `orca agent list --json`) to detect active chats and agents, and `orca worktree rm`, with the same gates: a pinned or active chat wins, and uncommitted work needs the user's decision first. |
 
 ## Skills from Matt Pocock
 
