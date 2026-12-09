@@ -8,6 +8,7 @@ const TREE = join(dirname(fileURLToPath(import.meta.url)), 'tree')
 const MARKER = '.pstack-orca.json'
 const MODELS_FILE = 'pstack-models.md'
 const CODEX_POLICY = 'agents/openai.yaml'
+const ADAPTER = join('docs', 'harness', 'orca.md')
 // Why: pstack keeps every skill but setup-pstack typed-only so its description stays out of every session
 // (cursor/plugins#506). In Claude Code these two also load from the user's words; tree/ keeps pstack's flag.
 const CLAUDE_LISTED = ['poteto-mode', 'interrogate']
@@ -249,6 +250,7 @@ export function install({ home = homedir(), tree = TREE, dryRun = false, only } 
 
 // What the plugin runs when its worker starts: a reinstall when this tree is not the one installed, or null.
 // Why only with a VERSION in the pstack home: one that was never installed, or was uninstalled, must stay that way.
+// Why the adapter too: a release can change adapter/orca.md while tree/VERSION stays pinned to the same upstream commits.
 // Why the stubs too: an install that stopped halfway leaves the copy at this version and some stubs at the old one.
 // Why `only: []`: no agent gets first stubs that nobody asked for; install still rewrites every agent that has stubs.
 export function autoUpdate({ home = homedir(), tree = TREE } = {}) {
@@ -258,13 +260,19 @@ export function autoUpdate({ home = homedir(), tree = TREE } = {}) {
   if (entryKind(versionFile) !== 'file') return null
   const version = readFileSync(join(tree, 'VERSION'), 'utf8').trim()
   const installed = copySkills(target)
+  const adapterMatches = () => {
+    const shipped = join(tree, ADAPTER)
+    const placed = join(target, ADAPTER)
+    if (entryKind(shipped) !== 'file') return true
+    return entryKind(placed) === 'file' && readFileSync(placed).equals(readFileSync(shipped))
+  }
   const behind = ({ skills: root }) =>
     isFolder(root) &&
     readdirSync(root).some((name) => {
       const marker = stubMarker(join(root, name), installed)
       return marker !== null && marker.version !== version
     })
-  if (readFileSync(versionFile, 'utf8').trim() === version && !agentRoots(home).some(behind)) return null
+  if (readFileSync(versionFile, 'utf8').trim() === version && adapterMatches() && !agentRoots(home).some(behind)) return null
   return install({ home, tree, only: [] })
 }
 
